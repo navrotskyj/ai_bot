@@ -2,6 +2,7 @@ package model
 
 import (
 	"github.com/pkg/errors"
+	"time"
 )
 
 type GeminiConnection interface {
@@ -23,6 +24,11 @@ type SystemcInstruction struct {
 	Role  string       `json:"role"`
 }
 
+type GeminiEvent struct {
+	Timeout time.Duration `json:"timeout"`
+	Name    string        `json:"name"`
+}
+
 type GeminiParams struct {
 	SystemcInstruction SystemcInstruction       `json:"systemcInstruction"`
 	VoiceName          string                   `json:"voiceName"`
@@ -34,6 +40,7 @@ type GeminiParams struct {
 	Model              string                   `json:"model"`
 	SessionResumption  *GeminiSessionResumption `json:"sessionResumption"`
 	StartMessage       string                   `json:"startMessage"`
+	Events             []GeminiEvent            `json:"events"`
 }
 
 func (gp *GeminiParams) Valid() error {

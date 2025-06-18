@@ -8,6 +8,7 @@ import (
 	"github.com/webitel/ai_bots/infra/grpc"
 	"github.com/webitel/ai_bots/internal/model"
 	"github.com/webitel/wlog"
+	"time"
 )
 
 type VoiceService interface {
@@ -68,6 +69,17 @@ func (api *Voice) VoiceGemini(ctx context.Context, in *ai_bots.VoiceGeminiReques
 				Transparent: i.SessionResumption.Transparent,
 			}
 		}
+
+		if len(i.Events) != 0 {
+			gp.Events = make([]model.GeminiEvent, 0, len(i.Events))
+			for _, event := range i.Events {
+				gp.Events = append(gp.Events, model.GeminiEvent{
+					Timeout: time.Second * time.Duration(event.Sec),
+					Name:    event.Name,
+				})
+			}
+		}
+
 		id, err := api.svc.PrepareGemini(ctx, i.FlowConnection, i.ProfileId, gp, i.Functions)
 		if err != nil {
 			api.log.Error(err.Error())

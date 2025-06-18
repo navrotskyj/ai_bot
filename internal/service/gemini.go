@@ -28,16 +28,23 @@ func (g *gemini) execFn(flowCtx context.Context, session *genai.Session, f *gena
 		wlog.String("function", f.Name),
 		wlog.Any("args", f.Args),
 	)
-	r := &workflow.VoiceBotExecuteFunctionRequest{
-		DialogId: g.id,
-		Name:     f.Name,
-		Args:     nil,
-	}
+	var args *structpb.Struct
+
 	if f.Args != nil {
-		r.Args, _ = structpb.NewStruct(f.Args)
+		args, _ = structpb.NewStruct(f.Args)
 	}
 
-	res, err := g.v.flow.Api().VoiceBotExecuteFunction(flowCtx, r)
+	r := &workflow.VoiceBotExecuteRequest{
+		DialogId: g.id,
+		Data: &workflow.VoiceBotExecuteRequest_Function_{
+			Function: &workflow.VoiceBotExecuteRequest_Function{
+				Name: f.Name,
+				Args: args,
+			},
+		},
+	}
+
+	res, err := g.v.flow.Api().VoiceBotExecute(flowCtx, r)
 	if err != nil {
 		g.log.Error(err.Error(), wlog.Err(err))
 		return
@@ -71,4 +78,25 @@ func (g *gemini) execFn(flowCtx context.Context, session *genai.Session, f *gena
 	if err != nil {
 		g.log.Error(err.Error(), wlog.Err(err))
 	}
+}
+
+func (g *gemini) timeoutFn(flowCtx context.Context, session *genai.Session, name string) {
+	g.log.Debug("call timeout function")
+
+	r := &workflow.VoiceBotExecuteRequest{
+		DialogId: g.id,
+		Data: &workflow.VoiceBotExecuteRequest_Timeout_{
+			Timeout: &workflow.VoiceBotExecuteRequest_Timeout{
+				Event: name,
+			},
+		},
+	}
+
+	_, err := g.v.flow.Api().VoiceBotExecute(flowCtx, r)
+	if err != nil {
+		g.log.Error(err.Error(), wlog.Err(err))
+		return
+	}
+
+	return
 }

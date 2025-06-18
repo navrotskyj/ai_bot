@@ -236,8 +236,17 @@ func (v *VoiceService) CallVoiceStream(stream ai_bots.VoiceBot_ConverseServer) e
 	go func() {
 		var message *genai.LiveServerMessage
 		var err error
+
+		var turnComplete chan struct{}
+
 		for {
 			message, err = session.Receive()
+
+			if turnComplete != nil {
+				close(turnComplete)
+				turnComplete = nil
+			}
+
 			if err != nil {
 				if err != io.EOF {
 					g.log.Error("receive message error", wlog.Err(err))
@@ -333,6 +342,14 @@ func (v *VoiceService) CallVoiceStream(stream ai_bots.VoiceBot_ConverseServer) e
 				}
 
 				if message.ServerContent.TurnComplete {
+					for _, e := range g.params.Events {
+						if e.Name == "turnComplete" {
+							turnComplete = schedule(func() {
+								g.timeoutFn(flowCtx, session, e.Name)
+							}, e.Timeout)
+						}
+					}
+					// тут запуск таймера
 					fmt.Println("SERVER CONTENT STATUS: Model's turn is complete. Awaiting more client messages.")
 					// Дія: Це означає, що модель завершила свою поточну "чергу" розмови.
 					// Вона більше не генеруватиме контент, доки не отримає новий вхід від клієнта.
@@ -413,6 +430,7 @@ func (v *VoiceService) CallVoiceStream(stream ai_bots.VoiceBot_ConverseServer) e
 				err = session.SendToolResponse(genai.LiveToolResponseInput{
 					FunctionResponses: []*genai.FunctionResponse{r},
 				})
+
 				if err != nil {
 					g.log.Error("send tool response error", wlog.Err(err))
 					break
@@ -439,4 +457,19 @@ func (v *VoiceService) getGeminiClient(profileId int64) (*genai.Client, error) {
 
 	v.geminiClients.Add(profileId, cli)
 	return cli, nil
+}
+
+func schedule(what func(), delay time.Duration) chan struct{} {
+	stop := make(chan struct{})
+
+	go func() {
+		select {
+		case <-time.After(delay):
+			what()
+		case <-stop:
+			return
+		}
+	}()
+
+	return stop
 }

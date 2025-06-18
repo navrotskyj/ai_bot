@@ -38,6 +38,11 @@ message VoiceGeminiRequest {
       string handle = 1;
       bool transparent = 2;
     }
+
+    message TimeoutEvent {
+      string name = 1;
+      int32 sec = 2;
+    }
     string flow_connection = 1;
     int64 profile_id = 2;
     SystemInstruction system_instruction = 3;
@@ -52,6 +57,7 @@ message VoiceGeminiRequest {
     string model = 12;
     string start_message = 13;
     string call_id = 14;
+    repeated TimeoutEvent events = 15;
   }
 
   oneof input {
