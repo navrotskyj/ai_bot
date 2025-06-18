@@ -1,0 +1,73 @@
+syntax = "proto3";
+package ai_bots;
+option go_package = "github.com/webitel/protos/ai_bots;ai_bots";
+
+service BotsService {
+  rpc VoiceGemini(VoiceGeminiRequest) returns (VoiceGeminiResponse) {}
+  rpc STT(STTRequest) returns (STTResponse) {}
+}
+
+message STTRequest {
+  int32 profile_id = 1;
+  string call_id = 2;
+}
+
+
+message STTResponse {
+  message InitialResult {
+    string connection = 1;
+    string dialog_id = 2;
+    int64 input_rate = 3;
+  }
+  oneof output {
+    InitialResult connected = 1;
+  }
+}
+
+message VoiceGeminiRequest {
+  message SystemInstruction {
+    message Part {
+      bool thought = 1;
+      string text = 2;
+    }
+    string role = 1;
+    repeated Part parts = 2;
+  }
+  message Initial {
+    message SessionResumption {
+      string handle = 1;
+      bool transparent = 2;
+    }
+    string flow_connection = 1;
+    int64 profile_id = 2;
+    SystemInstruction system_instruction = 3;
+    string voice_name = 4;
+    bytes functions = 5; // TODO
+    string transcribe_client = 6;
+    string transcribe_model = 7;
+    string language = 8;
+    float temperature = 9;
+    SessionResumption session_resumption = 10;
+    string media_resolution = 11;
+    string model = 12;
+    string start_message = 13;
+    string call_id = 14;
+  }
+
+  oneof input {
+      Initial initial = 1;
+  }
+}
+
+message VoiceGeminiResponse {
+  message InitialResult {
+    string connection = 1;
+    string dialog_id = 2;
+    int64 input_rate = 3;
+    int64 output_rate = 4;
+  }
+
+  oneof output {
+      InitialResult connected = 1;
+  }
+}
