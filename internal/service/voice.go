@@ -1,11 +1,8 @@
-//go:build !azure
-
 package service
 
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"github.com/hashicorp/golang-lru/v2/expirable"
 	"github.com/hashicorp/golang-lru/v2/simplelru"
 	"github.com/webitel/ai_bots/gen/ai_bots"
@@ -16,7 +13,6 @@ import (
 	"google.golang.org/genai"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
-	"io"
 	"os"
 	"time"
 )
@@ -26,18 +22,12 @@ const (
 	cacheTime = time.Minute
 )
 
-var (
-	// defaultGeminiModel = "gemini-2.5-flash-exp-native-audio-thinking-dialog"
-	// defaultGeminiModel = "gemini-2.5-flash-preview-native-audio-dialog"
-	defaultGeminiModel = "gemini-2.0-flash-live-001"
-)
-
 type VoiceService struct {
 	ctx           context.Context
 	log           *wlog.Logger
 	flow          *flow.Manager
 	debugDir      string
-	geminiRequest *expirable.LRU[string, *gemini]
+	request       *expirable.LRU[string, any]
 	geminiClients *simplelru.LRU[int64, *genai.Client]
 }
 
@@ -50,7 +40,8 @@ func NewVoice(log *wlog.Logger, f *flow.Manager) *VoiceService {
 		ctx:           context.Background(),
 		log:           log,
 		flow:          f,
-		geminiRequest: expirable.NewLRU[string, *gemini](cacheSize, nil, cacheTime),
+		debugDir:      os.Getenv("DEBUG_VOICE_DIR"),
+		request:       expirable.NewLRU[string, any](cacheSize, nil, cacheTime),
 		geminiClients: geminiClients,
 	}
 }
@@ -91,354 +82,35 @@ func (v *VoiceService) PrepareGemini(ctx context.Context, flowConnection string,
 			g.log.Error(err.Error(), wlog.Err(err))
 		}
 	}
-	v.geminiRequest.Add(id, g)
+	v.request.Add(id, g)
 	return id, nil
 }
 
-func (v *VoiceService) extractGemini(stream ai_bots.VoiceBot_ConverseServer) (*gemini, error) {
+func (v *VoiceService) CallVoiceStream(stream ai_bots.VoiceBot_ConverseServer) error {
 	r, err := stream.Recv()
 	if err != nil {
-		return nil, err
+		return err
 	}
-	var g *gemini
-
 	switch m := r.Data.(type) {
 	case *ai_bots.AudioRequest_Metadata:
-		g, _ = v.geminiRequest.Get(m.Metadata.InitialAiMessage) // todo
+		g, _ := v.request.Get(m.Metadata.InitialAiMessage) // todo
 		if g == nil {
-			return nil, status.Error(codes.NotFound, "audio metadata not found")
+			return status.Error(codes.NotFound, "audio metadata not found")
 		}
 
-		v.geminiRequest.Remove(g.id)
+		switch in := g.(type) {
+		case *gemini:
+			defer func() {
+				v.request.Remove(in.id)
+			}()
+			return GeminiVoice(v, stream, in)
+		}
 
 	default:
-		return nil, status.Errorf(codes.Internal, "unexpected type %T", m)
-
+		return status.Errorf(codes.Internal, "unexpected type %T", m)
 	}
 
-	return g, nil
-}
-
-func (v *VoiceService) CallVoiceStream(stream ai_bots.VoiceBot_ConverseServer) error {
-	var session *genai.Session
-	var voiceMessage *ai_bots.AudioRequest
-
-	g, err := v.extractGemini(stream)
-	if err != nil {
-		return err
-	}
-
-	if v.debugDir != "" {
-		g.outDebug, err = os.OpenFile(v.debugDir+g.id+".raw", os.O_WRONLY|os.O_CREATE, 0644)
-		if err != nil {
-			return err
-		}
-		defer g.outDebug.Close()
-	}
-
-	g.log.Debug("starting gemini: " + g.params.String())
-
-	flowCtx := v.flow.WithConnection(stream.Context(), g.flowConnection)
-
-	//var seed int32 = 37
-	request := &genai.LiveConnectConfig{
-		HTTPOptions:        nil,
-		ResponseModalities: []genai.Modality{genai.ModalityAudio},
-		Temperature:        nil,
-		TopP:               nil,
-		TopK:               nil,
-		MaxOutputTokens:    0,
-		Seed:               nil,
-		//OutputAudioTranscription: &genai.AudioTranscriptionConfig{},
-		//InputAudioTranscription: &genai.AudioTranscriptionConfig{},
-		MediaResolution: genai.MediaResolution(g.params.MediaResolution),
-		SpeechConfig: &genai.SpeechConfig{
-			VoiceConfig:             nil,
-			MultiSpeakerVoiceConfig: nil,
-			LanguageCode:            g.params.Language,
-		},
-		EnableAffectiveDialog: nil,
-		SystemInstruction: &genai.Content{
-			Parts: make([]*genai.Part, 0, len(g.params.SystemcInstruction.Parts)),
-			Role:  g.params.SystemcInstruction.Role,
-		},
-		Tools:                    nil,
-		SessionResumption:        nil,
-		RealtimeInputConfig:      nil,
-		ContextWindowCompression: nil,
-		//Proactivity: &genai.ProactivityConfig{
-		//	ProactiveAudio: genai.Ptr[bool](true),
-		//},
-	}
-
-	for _, p := range g.params.SystemcInstruction.Parts {
-		request.SystemInstruction.Parts = append(request.SystemInstruction.Parts, &genai.Part{
-			Thought: p.Thought,
-			Text:    p.Text,
-		})
-	}
-
-	if g.params.Temperature > 0 {
-		request.Temperature = genai.Ptr[float32](g.params.Temperature)
-	}
-
-	if g.params.VoiceName != "" {
-		request.SpeechConfig.VoiceConfig = &genai.VoiceConfig{
-			PrebuiltVoiceConfig: &genai.PrebuiltVoiceConfig{
-				VoiceName: g.params.VoiceName, //  Puck, Charon, Kore, Fenrir, Aoede, Leda, Orus и Zephyr
-			},
-		}
-	}
-
-	if g.params.SessionResumption != nil {
-		request.SessionResumption = &genai.SessionResumptionConfig{
-			Handle:      g.params.SessionResumption.Handle,
-			Transparent: g.params.SessionResumption.Transparent,
-		}
-	}
-
-	lf := len(g.functions)
-	if lf > 0 {
-		request.Tools = []*genai.Tool{
-			{
-				FunctionDeclarations: g.functions,
-			},
-		}
-		for _, function := range g.functions {
-			g.log.Debug("register function: "+function.Name, wlog.String("function", function.Name),
-				wlog.String("description", function.Description),
-			)
-		}
-	}
-
-	session, err = g.cli.Live.Connect(stream.Context(), g.params.Model, request)
-	if err != nil {
-		g.log.Error("connect to model error", wlog.Err(err))
-		return err
-	}
-
-	defer func() {
-		session.Close()
-		g.log.Info("session closed")
-	}()
-
-	g.log.Debug("connect to model success")
-
-	if g.params.StartMessage != "" {
-		err = session.SendRealtimeInput(genai.LiveSendRealtimeInputParameters{
-			Text: g.params.StartMessage,
-		})
-		if err != nil {
-			return err
-		}
-	}
-
-	go func() {
-		var message *genai.LiveServerMessage
-		var err error
-
-		var turnComplete chan struct{}
-
-		for {
-			message, err = session.Receive()
-
-			if turnComplete != nil {
-				close(turnComplete)
-				turnComplete = nil
-			}
-
-			if err != nil {
-				if err != io.EOF {
-					g.log.Error("receive message error", wlog.Err(err))
-				}
-				break
-			}
-
-			if message.ToolCall != nil {
-				for _, f := range message.ToolCall.FunctionCalls {
-					go g.execFn(flowCtx, session, f)
-				}
-			}
-
-			// Optional. Notification for the client that a previously issued `ToolCallMessage`
-			// with the specified `id`s should have been not executed and should be cancelled.
-			if message.ToolCallCancellation != nil {
-				// TODO cancel execFn
-				fmt.Println("ToolCallCancellation: ", message.ToolCallCancellation)
-			}
-
-			// Optional. Usage metadata about model response(s).
-			if message.UsageMetadata != nil {
-				//fmt.Println("UsageMetadata: ", message.UsageMetadata)
-			}
-
-			// Optional. Update of the session resumption state.
-			if message.SessionResumptionUpdate != nil {
-				fmt.Println("SessionResumptionUpdate: ", message.SessionResumptionUpdate)
-			}
-
-			// Optional. Server will disconnect soon.
-			if message.GoAway != nil {
-				fmt.Println("GoAway: ", message.GoAway)
-			}
-
-			// Optional. Content generated by the model in response to client messages.
-			if message.ServerContent != nil {
-				// Це основний контент, згенерований моделлю (текст, аудіо, виклики інструментів)
-				// і важливі статуси, пов'язані з цим контентом.
-
-				// 1. Обробка згенерованого контенту (текст, аудіо, інструменти)
-				if message.ServerContent.ModelTurn != nil {
-					// 'ModelTurn' містить фактичні частини контенту, згенеровані моделлю.
-					for _, part := range message.ServerContent.ModelTurn.Parts {
-						if part.VideoMetadata != nil {
-
-						}
-						if part.Thought {
-
-						}
-
-						if part.InlineData != nil {
-							stream.Send(&ai_bots.AudioResponse{
-								AudioData: part.InlineData.Data,
-							})
-						}
-						if part.Text != "" {
-							fmt.Println("Text: ", part.Text)
-						}
-
-						if part.FunctionCall != nil {
-							fmt.Println("FunctionCall: ", part.FunctionCall)
-						}
-
-						if part.FunctionResponse != nil {
-							fmt.Println("FunctionResponse: ", part.FunctionResponse)
-						}
-					}
-				}
-
-				// 2. Обробка статусів генерації та потоку
-				if message.ServerContent.Interrupted {
-					// Дія: Це дуже важливий сигнал для телефонії!
-					// Це означає, що користувач почав говорити, поки модель генерувала відповідь.
-					// Вам потрібно:
-					//   а) Негайно зупинити будь-яке відтворення аудіо (Text-to-Speech або Native Audio Output),
-					//      яке йде до користувача.
-					//   б) Очистити буфери вихідного аудіо.
-					//   в) Готуватися до обробки нового входу від користувача (можливо, скинути ASR контекст).
-					g.log.Debug("SERVER CONTENT STATUS: Model generation was interrupted by client.")
-					stream.Send(&ai_bots.AudioResponse{
-						StopTalk: true,
-					})
-				}
-
-				if message.ServerContent.GenerationComplete {
-					fmt.Println("SERVER CONTENT STATUS: Model has finished generating all content for this turn.")
-					// Дія: Це означає, що модель завершила генерацію всіх частин своєї відповіді.
-					// Вам не потрібно більше очікувати текстових або аудіо-блобів для поточного "висловлювання".
-					// Якщо ви буферуєте аудіо, це сигнал, що можна почати відтворення всього згенерованого.
-					// Якщо модель чекає на завершення відтворення перед наступним кроком, цей прапор буде встановлено
-					// лише після того, як модель переконається, що відтворення завершено.
-				}
-
-				if message.ServerContent.TurnComplete {
-					for _, e := range g.params.Events {
-						if e.Name == "turnComplete" {
-							turnComplete = schedule(func() {
-								g.timeoutFn(flowCtx, session, e.Name)
-							}, e.Timeout)
-						}
-					}
-					// тут запуск таймера
-					fmt.Println("SERVER CONTENT STATUS: Model's turn is complete. Awaiting more client messages.")
-					// Дія: Це означає, що модель завершила свою поточну "чергу" розмови.
-					// Вона більше не генеруватиме контент, доки не отримає новий вхід від клієнта.
-					// Це може бути встановлено разом з `GenerationComplete` або після `Interrupted`.
-					// Якщо ви використовуєте VAD (Voice Activity Detection) і функцію "push-to-talk",
-					// це сигнал, що можна знову активувати мікрофон для користувача.
-					// Це також хороший момент, щоб перевірити, чи немає незавершених tool calls.
-				}
-
-				// 3. Обробка транскрипції входу/виходу
-				if message.ServerContent.InputTranscription != nil {
-					// Це транскрипція мови, яку розпізнала модель з вхідного аудіо.
-					// Це дублює (або доповнює) msg.SpeechRecognitionResult.
-					fmt.Printf("Input Transcription: \"%s\" (IsFinal: %t)\n",
-						message.ServerContent.InputTranscription.Text,
-						message.ServerContent.InputTranscription.Finished)
-					// Дія: Використовуйте для відображення оператору або для внутрішнього логування.
-				}
-
-				if message.ServerContent.OutputTranscription != nil {
-					// Це транскрипція аудіо, згенерованого моделлю (якщо ви отримуєте Native Audio Output).
-					// Це дозволяє перевірити, що модель "сказала" у випадку аудіо виходу.
-					fmt.Printf("Output Transcription: \"%s\" (IsFinal: %t)\n",
-						message.ServerContent.OutputTranscription.Text,
-						message.ServerContent.OutputTranscription.Finished)
-					// Дія: Корисно для логування, аналізу діалогів та налагодження.
-				}
-
-				// 4. Додаткові метадані
-				if message.ServerContent.GroundingMetadata != nil {
-					fmt.Printf("Grounding Metadata: %+v\n", message.ServerContent.GroundingMetadata)
-					// Дія: Якщо ви використовуєте функціонал "grounding" (наприклад, пошук інформації з наданих документів),
-					// ці метадані нададуть інформацію про те, які джерела були використані.
-				}
-
-				if message.ServerContent.URLContextMetadata != nil {
-					fmt.Printf("URL Context Metadata: %+v\n", message.ServerContent.URLContextMetadata)
-					// Дія: Подібно до grounding, але для URL-контексту.
-				}
-			}
-
-		}
-	}()
-
-	var r *genai.FunctionResponse
-
-	for {
-		voiceMessage, err = stream.Recv()
-		if err != nil {
-			g.log.Error("receive message error: ", wlog.Err(err))
-			_ = session.Close()
-			return nil
-		}
-
-		switch data := voiceMessage.Data.(type) {
-		case *ai_bots.AudioRequest_Audiodata:
-			err = session.SendRealtimeInput(genai.LiveRealtimeInput{
-				Media: &genai.Blob{
-					DisplayName: "",
-					Data:        data.Audiodata.AudioBytes,
-					MIMEType:    "audio/pcm;rate=16000", // "audio/pcm;rate=16000"
-				},
-			})
-			if err != nil {
-				g.log.Error("send audio data error", wlog.Err(err))
-				return err
-			}
-
-			if g.outDebug != nil {
-				g.outDebug.Write(data.Audiodata.AudioBytes)
-			}
-
-			for {
-				r, err = g.cbQueue.Dequeue()
-				if err != nil {
-					break
-				}
-				err = session.SendToolResponse(genai.LiveToolResponseInput{
-					FunctionResponses: []*genai.FunctionResponse{r},
-				})
-
-				if err != nil {
-					g.log.Error("send tool response error", wlog.Err(err))
-					break
-				}
-			}
-
-		}
-	}
+	return status.Errorf(codes.Internal, "unexpected type %T", r)
 }
 
 func (v *VoiceService) getGeminiClient(profileId int64) (*genai.Client, error) {
