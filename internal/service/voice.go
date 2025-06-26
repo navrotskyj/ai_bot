@@ -36,14 +36,14 @@ type VoiceService struct {
 	credentialsStore ProviderCredentialsStore
 }
 
-func NewVoice(log *wlog.Logger, f *flow.Manager, c ProviderCredentialsStore) *VoiceService {
+func NewVoice(ctx context.Context, log *wlog.Logger, f *flow.Manager, c ProviderCredentialsStore) *VoiceService {
 	geminiClients, err := simplelru.NewLRU[int64, *genai.Client](cacheSize, nil)
 	if err != nil {
 		panic(err.Error()) // cacheSize == 0
 	}
 
 	return &VoiceService{
-		ctx:              context.Background(),
+		ctx:              ctx,
 		credentialsStore: c,
 		log:              log,
 		flow:             f,
@@ -53,7 +53,7 @@ func NewVoice(log *wlog.Logger, f *flow.Manager, c ProviderCredentialsStore) *Vo
 	}
 }
 
-func (v *VoiceService) PrepareGemini(ctx context.Context, flowConnection string, profileId int64, gp model.GeminiParams,
+func (v *VoiceService) PrepareGemini(_ context.Context, flowConnection string, profileId int64, gp model.GeminiParams,
 	functions any) (string, error) {
 	if err := gp.Valid(); err != nil {
 		return "", status.Error(codes.InvalidArgument, err.Error())

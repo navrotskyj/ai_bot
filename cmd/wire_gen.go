@@ -26,7 +26,7 @@ func initAppResources(contextContext context.Context, configConfig *config.Confi
 	if err != nil {
 		return nil, nil, err
 	}
-	store, cleanup2, err := setupSql(logger, configConfig)
+	store, cleanup2, err := setupSql(contextContext, logger, configConfig)
 	if err != nil {
 		cleanup()
 		return nil, nil, err
@@ -68,12 +68,12 @@ func initAppResources(contextContext context.Context, configConfig *config.Confi
 	}, nil
 }
 
-func initAppHandlers(cmdResources *resources) (*handlers, error) {
+func initAppHandlers(contextContext context.Context, cmdResources *resources) (*handlers, error) {
 	logger := cmdResources.log
 	manager := cmdResources.flow
 	sqlStore := cmdResources.store
 	providerCredentials := store.NewProviderCredentialsStore(sqlStore, logger)
-	voiceService := service.NewVoice(logger, manager, providerCredentials)
+	voiceService := service.NewVoice(contextContext, logger, manager, providerCredentials)
 	server := cmdResources.grpcSrv
 	voice := handler.NewVoice(voiceService, server, logger)
 	cmdHandlers := &handlers{

@@ -36,7 +36,7 @@ func (a *App) Run() (func(), error) {
 
 	a.log = r.log
 
-	_, err = initAppHandlers(r)
+	_, err = initAppHandlers(a.ctx, r)
 	if err != nil {
 		return shutdown, err
 	}

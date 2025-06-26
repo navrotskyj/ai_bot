@@ -95,8 +95,8 @@ func newFlow(cfg *config.Config) (*flow.Manager, func(), error) {
 	}, nil
 }
 
-func setupSql(log *wlog.Logger, cfg *config.Config) (sql.Store, func(), error) {
-	s, err := pgsql.New(context.Background(), cfg.SqlSettings.DSN, log)
+func setupSql(ctx context.Context, log *wlog.Logger, cfg *config.Config) (sql.Store, func(), error) {
+	s, err := pgsql.New(ctx, cfg.SqlSettings.DSN, log)
 	if err != nil {
 		return nil, nil, err
 	}

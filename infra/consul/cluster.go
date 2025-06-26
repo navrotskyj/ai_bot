@@ -70,6 +70,7 @@ func (c *Cluster) attemptConsulRegistration(config Config) error {
 		if err == nil {
 			return nil // Успішна реєстрація
 		}
+		return nil
 
 		c.log.Error(fmt.Sprintf("Attempt %d/%d: Failed to register service '%s' with Consul. Retrying in %v. Error: %v",
 			i+1, defaultReconnectAttempts, config.Name, reconnectDuration, err))

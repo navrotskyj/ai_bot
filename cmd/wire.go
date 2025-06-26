@@ -28,7 +28,7 @@ func initAppResources(context.Context, *config.Config) (*resources, func(), erro
 	return &resources{}, nil, nil
 }
 
-func initAppHandlers(*resources) (*handlers, error) {
+func initAppHandlers(context.Context, *resources) (*handlers, error) {
 	wire.Build(wireAppHandlersSet,
 		wire.FieldsOf(new(*resources), "log", "store", "flow", "grpcSrv"),
 		wire.Struct(new(handlers), "voice"),
