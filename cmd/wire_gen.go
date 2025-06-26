@@ -12,6 +12,7 @@ import (
 	"github.com/webitel/ai_bots/config"
 	"github.com/webitel/ai_bots/internal/handler"
 	"github.com/webitel/ai_bots/internal/service"
+	"github.com/webitel/ai_bots/internal/store"
 )
 
 import (
@@ -70,8 +71,9 @@ func initAppResources(contextContext context.Context, configConfig *config.Confi
 func initAppHandlers(cmdResources *resources) (*handlers, error) {
 	logger := cmdResources.log
 	manager := cmdResources.flow
-	store := cmdResources.store
-	voiceService := service.NewVoice(logger, manager, store)
+	sqlStore := cmdResources.store
+	providerCredentials := store.NewProviderCredentialsStore(sqlStore, logger)
+	voiceService := service.NewVoice(logger, manager, providerCredentials)
 	server := cmdResources.grpcSrv
 	voice := handler.NewVoice(voiceService, server, logger)
 	cmdHandlers := &handlers{
@@ -86,4 +88,4 @@ var wireAppResourceSet = wire.NewSet(
 	log, grpcSrv, setupCluster, newFlow, setupSql,
 )
 
-var wireAppHandlersSet = wire.NewSet(service.NewVoice, handler.NewVoice, wire.Bind(new(handler.VoiceService), new(*service.VoiceService)))
+var wireAppHandlersSet = wire.NewSet(store.NewProviderCredentialsStore, service.NewVoice, wire.Bind(new(service.ProviderCredentialsStore), new(*store.ProviderCredentials)), handler.NewVoice, wire.Bind(new(handler.VoiceService), new(*service.VoiceService)))

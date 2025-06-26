@@ -45,6 +45,7 @@ func (c *Cluster) Start(serviceId string, host string, port int) error {
 			Tags:            nil,
 			ConsulAgentAddr: c.consulAddr,
 		})
+
 		if err != nil {
 			reconnectCount++
 			if reconnectCount >= 10 {

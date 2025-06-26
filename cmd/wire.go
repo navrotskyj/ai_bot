@@ -9,6 +9,7 @@ import (
 	"github.com/webitel/ai_bots/config"
 	"github.com/webitel/ai_bots/internal/handler"
 	"github.com/webitel/ai_bots/internal/service"
+	"github.com/webitel/ai_bots/internal/store"
 )
 
 var wireAppResourceSet = wire.NewSet(
@@ -16,7 +17,8 @@ var wireAppResourceSet = wire.NewSet(
 )
 
 var wireAppHandlersSet = wire.NewSet(
-	service.NewVoice,
+	store.NewProviderCredentialsStore,
+	service.NewVoice, wire.Bind(new(service.ProviderCredentialsStore), new(*store.ProviderCredentials)),
 	handler.NewVoice, wire.Bind(new(handler.VoiceService), new(*service.VoiceService)),
 )
 

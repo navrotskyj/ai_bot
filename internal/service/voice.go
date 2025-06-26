@@ -7,7 +7,6 @@ import (
 	"github.com/hashicorp/golang-lru/v2/simplelru"
 	"github.com/webitel/ai_bots/gen/ai_bots"
 	"github.com/webitel/ai_bots/infra/flow"
-	"github.com/webitel/ai_bots/infra/sql"
 	"github.com/webitel/ai_bots/internal/model"
 	"github.com/webitel/ai_bots/internal/utils"
 	"github.com/webitel/wlog"
@@ -23,27 +22,34 @@ const (
 	cacheTime = time.Minute
 )
 
-type VoiceService struct {
-	ctx           context.Context
-	log           *wlog.Logger
-	flow          *flow.Manager
-	debugDir      string
-	request       *expirable.LRU[string, any]
-	geminiClients *simplelru.LRU[int64, *genai.Client]
+type ProviderCredentialsStore interface {
+	Get(ctx context.Context, id int, domainId int) (*model.ProviderCredentials, error)
 }
 
-func NewVoice(log *wlog.Logger, f *flow.Manager, s sql.Store) *VoiceService {
+type VoiceService struct {
+	ctx              context.Context
+	log              *wlog.Logger
+	flow             *flow.Manager
+	debugDir         string
+	request          *expirable.LRU[string, any]
+	geminiClients    *simplelru.LRU[int64, *genai.Client]
+	credentialsStore ProviderCredentialsStore
+}
+
+func NewVoice(log *wlog.Logger, f *flow.Manager, c ProviderCredentialsStore) *VoiceService {
 	geminiClients, err := simplelru.NewLRU[int64, *genai.Client](cacheSize, nil)
 	if err != nil {
 		panic(err.Error()) // cacheSize == 0
 	}
+
 	return &VoiceService{
-		ctx:           context.Background(),
-		log:           log,
-		flow:          f,
-		debugDir:      os.Getenv("DEBUG_VOICE_DIR"),
-		request:       expirable.NewLRU[string, any](cacheSize, nil, cacheTime),
-		geminiClients: geminiClients,
+		ctx:              context.Background(),
+		credentialsStore: c,
+		log:              log,
+		flow:             f,
+		debugDir:         os.Getenv("DEBUG_VOICE_DIR"),
+		request:          expirable.NewLRU[string, any](cacheSize, nil, cacheTime),
+		geminiClients:    geminiClients,
 	}
 }
 
