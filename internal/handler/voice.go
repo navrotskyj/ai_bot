@@ -6,13 +6,13 @@ import (
 	"github.com/pkg/errors"
 	"github.com/webitel/ai_bots/gen/ai_bots"
 	"github.com/webitel/ai_bots/infra/grpc"
-	"github.com/webitel/ai_bots/internal/model"
+	"github.com/webitel/ai_bots/internal/providers/gemini"
 	"github.com/webitel/wlog"
 	"time"
 )
 
 type VoiceService interface {
-	PrepareGemini(ctx context.Context, flowConnection string, profileId int64, gp model.GeminiParams, functions any) (string, error)
+	PrepareGemini(ctx context.Context, flowConnection string, profileId int64, gp gemini.VoiceParams) (string, error)
 	CallVoiceStream(stream ai_bots.VoiceBot_ConverseServer) error
 }
 
@@ -40,8 +40,8 @@ func (api *Voice) VoiceGemini(ctx context.Context, in *ai_bots.VoiceGeminiReques
 	switch r := in.Input.(type) {
 	case *ai_bots.VoiceGeminiRequest_Initial_:
 		i := r.Initial
-		gp := model.GeminiParams{
-			SystemcInstruction: model.SystemcInstruction{
+		gp := gemini.VoiceParams{
+			SystemcInstruction: gemini.SystemcInstruction{
 				Parts: nil,
 				Role:  i.GetSystemInstruction().GetRole(),
 			},
@@ -54,33 +54,34 @@ func (api *Voice) VoiceGemini(ctx context.Context, in *ai_bots.VoiceGeminiReques
 			Model:             i.Model,
 			SessionResumption: nil,
 			StartMessage:      i.StartMessage,
+			Tools:             i.Functions,
 		}
 
-		gp.SystemcInstruction.Parts = make([]model.GeminiPart, 0, len(i.GetSystemInstruction().GetParts()))
+		gp.SystemcInstruction.Parts = make([]gemini.Part, 0, len(i.GetSystemInstruction().GetParts()))
 		for _, part := range i.GetSystemInstruction().GetParts() {
-			gp.SystemcInstruction.Parts = append(gp.SystemcInstruction.Parts, model.GeminiPart{
+			gp.SystemcInstruction.Parts = append(gp.SystemcInstruction.Parts, gemini.Part{
 				Text: part.Text,
 			})
 		}
 
 		if i.SessionResumption != nil {
-			gp.SessionResumption = &model.GeminiSessionResumption{
+			gp.SessionResumption = &gemini.SessionResumption{
 				Handle:      i.SessionResumption.Handle,
 				Transparent: i.SessionResumption.Transparent,
 			}
 		}
 
 		if len(i.Events) != 0 {
-			gp.Events = make([]model.GeminiEvent, 0, len(i.Events))
+			gp.Events = make([]gemini.Event, 0, len(i.Events))
 			for _, event := range i.Events {
-				gp.Events = append(gp.Events, model.GeminiEvent{
+				gp.Events = append(gp.Events, gemini.Event{
 					Timeout: time.Second * time.Duration(event.Sec),
 					Name:    event.Name,
 				})
 			}
 		}
 
-		id, err := api.svc.PrepareGemini(ctx, i.FlowConnection, i.ProfileId, gp, i.Functions)
+		id, err := api.svc.PrepareGemini(ctx, i.FlowConnection, i.ProfileId, gp)
 		if err != nil {
 			api.log.Error(err.Error())
 			return nil, err

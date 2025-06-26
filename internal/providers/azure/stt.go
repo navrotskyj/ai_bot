@@ -1,6 +1,6 @@
 //go:build azure
 
-package service
+package azure
 
 import (
 	"fmt"

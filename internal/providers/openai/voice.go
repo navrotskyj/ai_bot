@@ -1,4 +1,4 @@
-package service
+package openai
 
 import (
 	"context"
@@ -8,12 +8,17 @@ import (
 	openairt "github.com/WqyJh/go-openai-realtime"
 	"github.com/sashabaranov/go-openai"
 	"github.com/webitel/ai_bots/gen/ai_bots"
+	"github.com/webitel/ai_bots/infra/flow"
+	"github.com/webitel/ai_bots/internal/providers"
 	"go.uber.org/zap/buffer"
 	"log"
 	"os"
 )
 
-func OpenaiVoice(v *VoiceService, stream ai_bots.VoiceBot_ConverseServer, in any) error {
+type VoiceSession interface {
+}
+
+func Voice(v providers.Service, fm *flow.Manager, stream ai_bots.VoiceBot_ConverseServer, in any) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 

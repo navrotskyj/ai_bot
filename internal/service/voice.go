@@ -2,13 +2,13 @@ package service
 
 import (
 	"context"
-	"encoding/json"
 	"github.com/hashicorp/golang-lru/v2/expirable"
 	"github.com/hashicorp/golang-lru/v2/simplelru"
 	"github.com/webitel/ai_bots/gen/ai_bots"
 	"github.com/webitel/ai_bots/infra/flow"
 	"github.com/webitel/ai_bots/internal/model"
-	"github.com/webitel/ai_bots/internal/utils"
+	"github.com/webitel/ai_bots/internal/providers/gemini"
+	"github.com/webitel/ai_bots/internal/providers/openai"
 	"github.com/webitel/wlog"
 	"google.golang.org/genai"
 	"google.golang.org/grpc/codes"
@@ -53,8 +53,7 @@ func NewVoice(ctx context.Context, log *wlog.Logger, f *flow.Manager, c Provider
 	}
 }
 
-func (v *VoiceService) PrepareGemini(_ context.Context, flowConnection string, profileId int64, gp model.GeminiParams,
-	functions any) (string, error) {
+func (v *VoiceService) PrepareGemini(_ context.Context, flowConnection string, profileId int64, gp gemini.VoiceParams) (string, error) {
 	if err := gp.Valid(); err != nil {
 		return "", status.Error(codes.InvalidArgument, err.Error())
 	}
@@ -64,33 +63,14 @@ func (v *VoiceService) PrepareGemini(_ context.Context, flowConnection string, p
 		return "", err
 	}
 
-	id := model.NewId()
-	g := &gemini{
-		v:              v,
-		cli:            cli,
-		id:             id,
-		functions:      nil,
-		params:         gp,
-		flowConnection: flowConnection,
-		cbQueue:        utils.SliceQueue[*genai.FunctionResponse]{},
-	}
+	g := gemini.NewVoiceSession(cli, v.log, flowConnection, gp)
 
-	if g.params.Model == "" {
-		g.params.Model = defaultGeminiModel
-	}
+	v.request.Add(g.Id(), g)
+	return g.Id(), nil
+}
 
-	g.log = v.log.With(
-		wlog.String("id", id),
-		wlog.String("model", g.params.Model),
-	)
-	if f, ok := functions.([]byte); ok {
-		err = json.Unmarshal(f, &g.functions)
-		if err != nil {
-			g.log.Error(err.Error(), wlog.Err(err))
-		}
-	}
-	v.request.Add(id, g)
-	return id, nil
+func (v *VoiceService) DebugDir() string {
+	return v.debugDir
 }
 
 func (v *VoiceService) CallVoiceStream(stream ai_bots.VoiceBot_ConverseServer) error {
@@ -100,17 +80,21 @@ func (v *VoiceService) CallVoiceStream(stream ai_bots.VoiceBot_ConverseServer) e
 	}
 	switch m := r.Data.(type) {
 	case *ai_bots.AudioRequest_Metadata:
-		g, _ := v.request.Get(m.Metadata.InitialAiMessage) // todo
-		if g == nil {
-			return status.Error(codes.NotFound, "audio metadata not found")
+		voice, _ := v.request.Get(m.Metadata.InitialAiMessage) // todo
+		if voice == nil {
+			return status.Error(codes.NotFound, "audio request not found")
 		}
 
-		switch in := g.(type) {
-		case *gemini:
-			defer func() {
-				v.request.Remove(in.id)
-			}()
-			return GeminiVoice(v, stream, in)
+		defer func() {
+			v.request.Remove(m.Metadata.InitialAiMessage)
+		}()
+
+		switch session := voice.(type) {
+		case *gemini.VoiceSession:
+			return gemini.Voice(v, v.flow, stream, session)
+		case *openai.VoiceSession:
+			return openai.Voice(v, v.flow, stream, session)
+
 		}
 
 	default:
@@ -136,19 +120,4 @@ func (v *VoiceService) getGeminiClient(profileId int64) (*genai.Client, error) {
 
 	v.geminiClients.Add(profileId, cli)
 	return cli, nil
-}
-
-func schedule(what func(), delay time.Duration) chan struct{} {
-	stop := make(chan struct{})
-
-	go func() {
-		select {
-		case <-time.After(delay):
-			what()
-		case <-stop:
-			return
-		}
-	}()
-
-	return stop
 }

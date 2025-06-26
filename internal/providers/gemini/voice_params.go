@@ -1,0 +1,61 @@
+package gemini
+
+import (
+	"encoding/json"
+	"errors"
+	"time"
+)
+
+type SessionResumption struct {
+	Handle      string `json:"handle"`
+	Transparent bool   `json:"transparent"`
+}
+
+type Part struct {
+	Thought bool   `json:"thought"`
+	Text    string `json:"text"`
+}
+
+type SystemcInstruction struct {
+	Parts []Part `json:"parts"`
+	Role  string `json:"role"`
+}
+
+type Event struct {
+	Timeout time.Duration `json:"timeout"`
+	Name    string        `json:"name"`
+}
+
+type VoiceParams struct {
+	SystemcInstruction SystemcInstruction `json:"systemcInstruction"`
+	VoiceName          string             `json:"voiceName"`
+	MediaResolution    string             `json:"mediaResolution"`
+	Temperature        float32            `json:"temperature"`
+	Language           string             `json:"language"`
+	TranscribeModel    string             `json:"transcribeModel"`
+	TranscribeClient   string             `json:"transcribeClient"`
+	Model              string             `json:"model"`
+	SessionResumption  *SessionResumption `json:"sessionResumption"`
+	StartMessage       string             `json:"startMessage"`
+	Events             []Event            `json:"events"`
+	Tools              json.RawMessage    `json:"tools"`
+}
+
+func (gp *VoiceParams) Valid() error {
+	if len(gp.SystemcInstruction.Parts) == 0 {
+		return errors.New("no parts specified")
+	}
+
+	return nil
+}
+
+func (gp *VoiceParams) String() string {
+	s := ""
+	for i, part := range gp.SystemcInstruction.Parts {
+		if i > 0 {
+			s += ". "
+		}
+		s += part.Text
+	}
+	return s
+}

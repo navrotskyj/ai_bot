@@ -1,11 +1,14 @@
-package service
+package gemini
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"github.com/webitel/ai_bots/gen/ai_bots"
 	"github.com/webitel/ai_bots/gen/workflow"
+	"github.com/webitel/ai_bots/infra/flow"
 	"github.com/webitel/ai_bots/internal/model"
+	"github.com/webitel/ai_bots/internal/providers"
 	"github.com/webitel/ai_bots/internal/utils"
 	"github.com/webitel/wlog"
 	"google.golang.org/genai"
@@ -20,27 +23,45 @@ var (
 	defaultGeminiModel = "gemini-2.0-flash-live-001"
 )
 
-type gemini struct {
-	v              *VoiceService
+type VoiceSession struct {
 	log            *wlog.Logger
 	id             string
-	functions      []*genai.FunctionDeclaration
 	cbQueue        utils.SliceQueue[*genai.FunctionResponse]
 	cli            *genai.Client
 	flowConnection string
-	params         model.GeminiParams
+	params         VoiceParams
 	outDebug       *os.File
 }
 
-func GeminiVoice(v *VoiceService, stream ai_bots.VoiceBot_ConverseServer, in any) error {
+func NewVoiceSession(cli *genai.Client, log *wlog.Logger, flowConnection string, params VoiceParams) *VoiceSession {
+	if params.Model == "" {
+		params.Model = defaultGeminiModel
+	}
+	id := model.NewId()
+	g := &VoiceSession{
+		log:            log.With(wlog.String("id", id), wlog.String("model", params.Model)),
+		id:             id,
+		cbQueue:        utils.SliceQueue[*genai.FunctionResponse]{},
+		cli:            cli,
+		flowConnection: flowConnection,
+		params:         params,
+		outDebug:       nil,
+	}
+
+	return g
+}
+
+func (v *VoiceSession) Id() string {
+	return v.id
+}
+
+func Voice(v providers.Service, fm *flow.Manager, stream ai_bots.VoiceBot_ConverseServer, g *VoiceSession) error {
 	var session *genai.Session
 	var voiceMessage *ai_bots.AudioRequest
 	var err error
 
-	g := in.(*gemini)
-
-	if v.debugDir != "" {
-		g.outDebug, err = os.OpenFile(v.debugDir+g.id+".raw", os.O_WRONLY|os.O_CREATE, 0644)
+	if v.DebugDir() != "" {
+		g.outDebug, err = os.OpenFile(v.DebugDir()+g.id+".raw", os.O_WRONLY|os.O_CREATE, 0644)
 		if err != nil {
 			return err
 		}
@@ -49,7 +70,7 @@ func GeminiVoice(v *VoiceService, stream ai_bots.VoiceBot_ConverseServer, in any
 
 	g.log.Debug("starting gemini: " + g.params.String())
 
-	flowCtx := v.flow.WithConnection(stream.Context(), g.flowConnection)
+	flowCtx := fm.WithConnection(stream.Context(), g.flowConnection)
 
 	//var seed int32 = 37
 	request := &genai.LiveConnectConfig{
@@ -108,14 +129,16 @@ func GeminiVoice(v *VoiceService, stream ai_bots.VoiceBot_ConverseServer, in any
 		}
 	}
 
-	lf := len(g.functions)
+	lf := len(g.params.Tools)
 	if lf > 0 {
+		var fd []*genai.FunctionDeclaration
+		_ = json.Unmarshal(g.params.Tools, &fd)
 		request.Tools = []*genai.Tool{
 			{
-				FunctionDeclarations: g.functions,
+				FunctionDeclarations: fd,
 			},
 		}
-		for _, function := range g.functions {
+		for _, function := range request.Tools[0].FunctionDeclarations {
 			g.log.Debug("register function: "+function.Name, wlog.String("function", function.Name),
 				wlog.String("description", function.Description),
 			)
@@ -167,7 +190,7 @@ func GeminiVoice(v *VoiceService, stream ai_bots.VoiceBot_ConverseServer, in any
 
 			if message.ToolCall != nil {
 				for _, f := range message.ToolCall.FunctionCalls {
-					go g.execFn(flowCtx, session, f)
+					go g.execFn(flowCtx, fm, session, f)
 				}
 			}
 
@@ -255,8 +278,8 @@ func GeminiVoice(v *VoiceService, stream ai_bots.VoiceBot_ConverseServer, in any
 				if message.ServerContent.TurnComplete {
 					for _, e := range g.params.Events {
 						if e.Name == "turnComplete" {
-							turnComplete = schedule(func() {
-								g.timeoutFn(flowCtx, session, e.Name)
+							turnComplete = providers.Schedule(func() {
+								g.timeoutFn(flowCtx, fm, session, e.Name)
 							}, e.Timeout)
 						}
 					}
@@ -352,7 +375,7 @@ func GeminiVoice(v *VoiceService, stream ai_bots.VoiceBot_ConverseServer, in any
 	}
 }
 
-func (g *gemini) execFn(flowCtx context.Context, session *genai.Session, f *genai.FunctionCall) {
+func (g *VoiceSession) execFn(flowCtx context.Context, fm *flow.Manager, session *genai.Session, f *genai.FunctionCall) {
 	g.log.Debug("call function",
 		wlog.String("function", f.Name),
 		wlog.Any("args", f.Args),
@@ -373,7 +396,7 @@ func (g *gemini) execFn(flowCtx context.Context, session *genai.Session, f *gena
 		},
 	}
 
-	res, err := g.v.flow.Api().VoiceBotExecute(flowCtx, r)
+	res, err := fm.Api().VoiceBotExecute(flowCtx, r)
 	if err != nil {
 		g.log.Error(err.Error(), wlog.Err(err))
 		return
@@ -409,7 +432,7 @@ func (g *gemini) execFn(flowCtx context.Context, session *genai.Session, f *gena
 	}
 }
 
-func (g *gemini) timeoutFn(flowCtx context.Context, session *genai.Session, name string) {
+func (g *VoiceSession) timeoutFn(flowCtx context.Context, fm *flow.Manager, session *genai.Session, name string) {
 	g.log.Debug("call timeout function")
 
 	r := &workflow.VoiceBotExecuteRequest{
@@ -421,7 +444,7 @@ func (g *gemini) timeoutFn(flowCtx context.Context, session *genai.Session, name
 		},
 	}
 
-	_, err := g.v.flow.Api().VoiceBotExecute(flowCtx, r)
+	_, err := fm.Api().VoiceBotExecute(flowCtx, r)
 	if err != nil {
 		g.log.Error(err.Error(), wlog.Err(err))
 		return
