@@ -35,7 +35,7 @@ func (f *Manager) WithConnection(ctx context.Context, connection string) context
 }
 
 func (f *Manager) Start() error {
-	wlog.Debug("starting flow manager service")
+	wlog.Debug("starting flow agent")
 	var err error
 
 	f.startOnce.Do(func() {

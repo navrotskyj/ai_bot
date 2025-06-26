@@ -12,15 +12,16 @@ import (
 type CheckFunction func() error
 
 type Consul struct {
-	id      string
-	cli     *api.Client
-	agent   *api.Agent
-	stop    chan struct{}
-	check   CheckFunction
-	checkID string
-	ready   bool
-	config  *Config
-	log     *wlog.Logger
+	id                string
+	cli               *api.Client
+	agent             *api.Agent
+	stop              chan struct{}
+	check             CheckFunction
+	checkID           string
+	ready             bool
+	config            *Config
+	log               *wlog.Logger
+	serviceInstanceId string
 }
 
 type Config struct {
@@ -69,10 +70,10 @@ func NewConsul(id string, consulAgentAddr string, log *wlog.Logger, check CheckF
 func (c *Consul) RegisterService(config Config) error {
 	c.config = &config
 
-	serviceInstanceID := fmt.Sprintf("%s-%s", config.Name, c.id)
+	c.serviceInstanceId = fmt.Sprintf("%s-%s", config.Name, c.id)
 
 	serviceRegistration := &api.AgentServiceRegistration{
-		ID:      serviceInstanceID,
+		ID:      c.serviceInstanceId,
 		Name:    config.Name,
 		Tags:    config.Tags,
 		Address: config.Address,
@@ -90,15 +91,15 @@ func (c *Consul) RegisterService(config Config) error {
 
 	c.log.Info(fmt.Sprintf("Service '%s' (ID: %s) registered with Consul.", serviceRegistration.Name, serviceRegistration.ID))
 
-	go c.startTTLUpdater(config.TTL/2, serviceInstanceID)
+	go c.startTTLUpdater(config.TTL / 2)
 
 	c.updateTTLStatus()
 
 	return nil
 }
 
-func (c *Consul) startTTLUpdater(interval time.Duration, serviceID string) {
-	defer c.log.Info(fmt.Sprintf("Stopped Consul TTL updater for service ID: %s", serviceID))
+func (c *Consul) startTTLUpdater(interval time.Duration) {
+	defer c.log.Info(fmt.Sprintf("Stopped Consul TTL updater for service ID: %s", c.serviceInstanceId))
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
@@ -155,7 +156,7 @@ func (c *Consul) IsReady() bool {
 func (c *Consul) Shutdown() {
 	c.log.Info(fmt.Sprintf("Deregistering service ID: %s from Consul...", c.id))
 	close(c.stop) // Сигналізуємо горутині зупинитися
-	if err := c.agent.ServiceDeregister(c.id); err != nil {
+	if err := c.agent.ServiceDeregister(c.serviceInstanceId); err != nil {
 		c.log.Error(fmt.Sprintf("Failed to deregister service ID: %s from Consul: %s", c.id, err.Error()))
 	} else {
 		c.log.Info(fmt.Sprintf("Service ID: %s successfully deregistered from Consul.", c.id))
