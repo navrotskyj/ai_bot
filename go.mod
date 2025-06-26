@@ -18,7 +18,6 @@ require (
 	github.com/pkg/errors v0.9.1
 	github.com/sashabaranov/go-openai v1.40.2
 	github.com/urfave/cli/v2 v2.27.6
-	github.com/webitel/engine/pkg/discovery v0.0.0-20250605100620-0a2ff907c803
 	github.com/webitel/wlog v0.0.0-20250325101442-de4f125c1ec7
 	go.uber.org/zap v1.27.0
 	golang.org/x/sync v0.14.0

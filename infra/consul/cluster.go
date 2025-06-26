@@ -1,7 +1,6 @@
 package consul
 
 import (
-	"github.com/webitel/engine/pkg/discovery" // TODO
 	"time"
 )
 
@@ -11,7 +10,7 @@ const deregisterTTL = time.Second * 60
 type Cluster struct {
 	consulAddr string
 	name       string
-	discovery  discovery.ServiceDiscovery
+	discovery  *Consul
 }
 
 func NewCluster(name string, consulAddr string) *Cluster {
@@ -22,8 +21,7 @@ func NewCluster(name string, consulAddr string) *Cluster {
 }
 
 func (c *Cluster) Start(serviceId string, host string, port int) error {
-
-	sd, err := discovery.NewServiceDiscovery(serviceId, c.consulAddr, func() (b bool, appError error) {
+	sd, err := NewConsul(serviceId, host, func() (bool, error) {
 		return true, nil
 	})
 	if err != nil {
