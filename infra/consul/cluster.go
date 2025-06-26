@@ -6,9 +6,12 @@ import (
 	"time"
 )
 
-const serviceTTL = time.Second * 30
-const deregisterTTL = time.Second * 60
-const reconnectDuration = time.Second * 10
+const (
+	defaultReconnectAttempts = 10               // Кількість спроб перепідключення
+	reconnectDuration        = 5 * time.Second  // Час очікування між спробами перепідключення
+	serviceTTL               = 10 * time.Second // TTL для перевірки здоров'я
+	deregisterTTL            = 2 * serviceTTL   // Час до дерегістрації після критичного стану
+)
 
 type Cluster struct {
 	consulAddr string
@@ -25,43 +28,53 @@ func NewCluster(name string, consulAddr string, log *wlog.Logger) *Cluster {
 	}
 }
 
-func (c *Cluster) Start(serviceId string, host string, port int) error {
-	sd, err := NewConsul(serviceId, host, c.log, func() error {
-		return nil
-	})
+func (c *Cluster) Start(serviceInstanceID string, host string, port int) error {
+	consulClient, err := NewConsul(
+		serviceInstanceID,
+		host,
+		c.log,
+		func() error {
+			return nil
+		},
+	)
 	if err != nil {
 		return err
 	}
-	c.discovery = sd
-	reconnectCount := 0
 
-	for {
-		err = sd.RegisterService(Config{
-			Name:            c.name,
-			Address:         host,
-			Port:            port,
-			TTL:             serviceTTL,
-			CriticalTTL:     deregisterTTL,
-			Tags:            nil,
-			ConsulAgentAddr: c.consulAddr,
-		})
+	c.discovery = consulClient
 
-		if err != nil {
-			reconnectCount++
-			if reconnectCount >= 10 {
-				return err
-			}
-			c.log.Error(fmt.Sprintf("waiting consul, reconnect after %v", reconnectDuration),
-				wlog.Err(err))
-			time.Sleep(reconnectDuration)
-		} else {
-			break
-		}
+	serviceConfig := Config{
+		Name:            c.name,
+		Address:         host,
+		Port:            port,
+		TTL:             serviceTTL,
+		CriticalTTL:     deregisterTTL,
+		Tags:            nil,
+		ConsulAgentAddr: c.consulAddr,
+	}
+	if err = c.attemptConsulRegistration(serviceConfig); err != nil {
+		return fmt.Errorf("failed to register service in Consul after multiple attempts: %w", err)
 	}
 
-	return err
+	c.log.Info(fmt.Sprintf("Service '%s' (ID: %s) successfully registered with Consul.", c.name, serviceInstanceID))
+	return nil
 }
 
 func (c *Cluster) Stop() {
 	c.discovery.Shutdown()
+}
+
+func (c *Cluster) attemptConsulRegistration(config Config) error {
+	for i := 0; i < defaultReconnectAttempts; i++ {
+		err := c.discovery.RegisterService(config)
+		if err == nil {
+			return nil // Успішна реєстрація
+		}
+
+		c.log.Error(fmt.Sprintf("Attempt %d/%d: Failed to register service '%s' with Consul. Retrying in %v. Error: %v",
+			i+1, defaultReconnectAttempts, config.Name, reconnectDuration, err))
+
+		time.Sleep(reconnectDuration)
+	}
+	return fmt.Errorf("exceeded maximum reconnect attempts (%d) for Consul registration", defaultReconnectAttempts)
 }
