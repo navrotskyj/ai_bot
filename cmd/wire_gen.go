@@ -25,19 +25,27 @@ func initAppResources(contextContext context.Context, configConfig *config.Confi
 	if err != nil {
 		return nil, nil, err
 	}
-	server, cleanup2, err := grpcSrv(configConfig, logger)
+	store, cleanup2, err := setupSql(logger, configConfig)
 	if err != nil {
 		cleanup()
 		return nil, nil, err
 	}
-	cluster, cleanup3, err := setupCluster(configConfig, server)
+	server, cleanup3, err := grpcSrv(configConfig, logger)
 	if err != nil {
 		cleanup2()
 		cleanup()
 		return nil, nil, err
 	}
-	manager, cleanup4, err := newFlow(configConfig)
+	cluster, cleanup4, err := setupCluster(configConfig, server)
 	if err != nil {
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
+	manager, cleanup5, err := newFlow(configConfig)
+	if err != nil {
+		cleanup4()
 		cleanup3()
 		cleanup2()
 		cleanup()
@@ -45,11 +53,13 @@ func initAppResources(contextContext context.Context, configConfig *config.Confi
 	}
 	cmdResources := &resources{
 		log:     logger,
+		store:   store,
 		grpcSrv: server,
 		cluster: cluster,
 		flow:    manager,
 	}
 	return cmdResources, func() {
+		cleanup5()
 		cleanup4()
 		cleanup3()
 		cleanup2()
@@ -60,7 +70,8 @@ func initAppResources(contextContext context.Context, configConfig *config.Confi
 func initAppHandlers(cmdResources *resources) (*handlers, error) {
 	logger := cmdResources.log
 	manager := cmdResources.flow
-	voiceService := service.NewVoice(logger, manager)
+	store := cmdResources.store
+	voiceService := service.NewVoice(logger, manager, store)
 	server := cmdResources.grpcSrv
 	voice := handler.NewVoice(voiceService, server, logger)
 	cmdHandlers := &handlers{
@@ -72,7 +83,7 @@ func initAppHandlers(cmdResources *resources) (*handlers, error) {
 // wire.go:
 
 var wireAppResourceSet = wire.NewSet(
-	log, grpcSrv, setupCluster, newFlow,
+	log, grpcSrv, setupCluster, newFlow, setupSql,
 )
 
 var wireAppHandlersSet = wire.NewSet(service.NewVoice, handler.NewVoice, wire.Bind(new(handler.VoiceService), new(*service.VoiceService)))

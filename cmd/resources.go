@@ -1,11 +1,14 @@
 package cmd
 
 import (
+	"context"
 	"github.com/webitel/ai_bots/config"
 	"github.com/webitel/ai_bots/infra/consul"
 	"github.com/webitel/ai_bots/infra/flow"
 	"github.com/webitel/ai_bots/infra/grpc"
 	_ "github.com/webitel/ai_bots/infra/resolver"
+	"github.com/webitel/ai_bots/infra/sql"
+	"github.com/webitel/ai_bots/infra/sql/pgsql"
 	"github.com/webitel/ai_bots/internal/handler"
 	"github.com/webitel/ai_bots/internal/model"
 	"github.com/webitel/wlog"
@@ -20,6 +23,7 @@ type resources struct {
 	grpcSrv *grpc.Server
 	cluster *consul.Cluster
 	flow    *flow.Manager
+	store   sql.Store
 }
 
 func grpcSrv(cfg *config.Config, l *wlog.Logger) (*grpc.Server, func(), error) {
@@ -88,5 +92,19 @@ func newFlow(cfg *config.Config) (*flow.Manager, func(), error) {
 
 	return m, func() {
 		m.Stop()
+	}, nil
+}
+
+func setupSql(log *wlog.Logger, cfg *config.Config) (sql.Store, func(), error) {
+	s, err := pgsql.New(context.Background(), cfg.SqlSettings.DSN, log)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return s, func() {
+		err = s.Close()
+		if err != nil {
+			wlog.Error(err.Error(), wlog.Err(err))
+		}
 	}, nil
 }

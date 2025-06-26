@@ -105,5 +105,13 @@ func apiFlags(cfg *config.Config) []cli.Flag {
 			Aliases:     []string{"c"},
 			EnvVars:     []string{"CONSUL"},
 		},
+		&cli.StringFlag{
+			Name:        "postgresql-dsn",
+			Category:    "database",
+			Usage:       "Postgres connection string",
+			EnvVars:     []string{"DATA_SOURCE"},
+			Value:       "postgres://postgres:postgres@localhost:5432/webitel?sslmode=disable",
+			Destination: &cfg.SqlSettings.DSN,
+		},
 	}
 }

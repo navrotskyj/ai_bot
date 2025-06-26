@@ -1,8 +1,13 @@
 package config
 
 type Config struct {
-	Service Service
-	Log     LogSettings
+	Service     Service
+	Log         LogSettings
+	SqlSettings SqlSettings
+}
+
+type SqlSettings struct {
+	DSN string
 }
 
 type Service struct {

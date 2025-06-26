@@ -7,6 +7,7 @@ import (
 	"github.com/hashicorp/golang-lru/v2/simplelru"
 	"github.com/webitel/ai_bots/gen/ai_bots"
 	"github.com/webitel/ai_bots/infra/flow"
+	"github.com/webitel/ai_bots/infra/sql"
 	"github.com/webitel/ai_bots/internal/model"
 	"github.com/webitel/ai_bots/internal/utils"
 	"github.com/webitel/wlog"
@@ -31,7 +32,7 @@ type VoiceService struct {
 	geminiClients *simplelru.LRU[int64, *genai.Client]
 }
 
-func NewVoice(log *wlog.Logger, f *flow.Manager) *VoiceService {
+func NewVoice(log *wlog.Logger, f *flow.Manager, s sql.Store) *VoiceService {
 	geminiClients, err := simplelru.NewLRU[int64, *genai.Client](cacheSize, nil)
 	if err != nil {
 		panic(err.Error()) // cacheSize == 0
