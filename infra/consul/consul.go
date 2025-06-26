@@ -9,145 +9,155 @@ import (
 	"time"
 )
 
+type CheckFunction func() error
+
 type Consul struct {
 	id      string
 	cli     *api.Client
 	agent   *api.Agent
 	stop    chan struct{}
 	check   CheckFunction
-	checkId string
+	checkID string
 	ready   bool
-	ttl     time.Duration
-	as      *api.AgentServiceRegistration
+	config  *Config
+	log     *wlog.Logger
 }
 
-type CheckFunction func() (bool, error)
+type Config struct {
+	Name            string
+	Address         string
+	Port            int
+	TTL             time.Duration
+	CriticalTTL     time.Duration
+	Tags            []string
+	ConsulAgentAddr string
+}
 
-func NewConsul(id, addr string, check CheckFunction) (*Consul, error) {
+// NewConsul створює новий екземпляр Consul клієнта.
+// id: унікальний ідентифікатор для екземпляра сервісу.
+// check: функція, яка повертає nil, якщо сервіс здоровий, або error, якщо ні.
+// log: logger
+// consulAgentAddr: адреса Consul агента.
+func NewConsul(id string, consulAgentAddr string, log *wlog.Logger, check CheckFunction) (*Consul, error) {
+	if check == nil {
+		return nil, errors.New("check function cannot be nil")
+	}
+
 	conf := api.DefaultConfig()
-	conf.Address = addr
+	conf.Address = consulAgentAddr
 
 	cli, err := api.NewClient(conf)
-
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to create Consul client: %w", err)
 	}
 
 	c := &Consul{
-		id:    id,
-		cli:   cli,
-		agent: cli.Agent(),
-		stop:  make(chan struct{}),
-		check: check,
+		id:      id,
+		log:     log,
+		cli:     cli,
+		agent:   cli.Agent(),
+		stop:    make(chan struct{}),
+		check:   check,
+		checkID: fmt.Sprintf("service:%s", id), // CheckID завжди має префікс "service:"
 	}
 
 	return c, nil
 }
 
-func (c *Consul) RegisterService(name string, pubHost string, pubPort int, ttl, criticalTtl time.Duration) error {
+// RegisterService реєструє сервіс в Consul.
+// config: конфігурація сервісу для реєстрації.
+func (c *Consul) RegisterService(config Config) error {
+	c.config = &config
 
-	c.ttl = ttl
-	c.id = fmt.Sprintf("%s-%s", name, c.id)
-	c.as = &api.AgentServiceRegistration{
-		Name:    name,
-		ID:      c.id,
-		Tags:    []string{c.id},
-		Address: pubHost,
-		Port:    pubPort,
+	serviceInstanceID := fmt.Sprintf("%s-%s", config.Name, c.id)
+
+	serviceRegistration := &api.AgentServiceRegistration{
+		ID:      serviceInstanceID,
+		Name:    config.Name,
+		Tags:    config.Tags,
+		Address: config.Address,
+		Port:    config.Port,
 		Check: &api.AgentServiceCheck{
-			DeregisterCriticalServiceAfter: criticalTtl.String(),
-			TTL:                            c.ttl.String(),
-			CheckID:                        c.id,
+			DeregisterCriticalServiceAfter: config.CriticalTTL.String(),
+			TTL:                            config.TTL.String(),
+			CheckID:                        c.checkID,
 		},
 	}
 
-	return c.register(c.as)
-}
-
-func (c *Consul) register(as *api.AgentServiceRegistration) error {
-	var err error
-	if err = c.agent.ServiceRegister(as); err != nil {
-		return err
+	if err := c.agent.ServiceRegister(serviceRegistration); err != nil {
+		return fmt.Errorf("failed to register service %s in Consul: %w", serviceRegistration.Name, err)
 	}
 
-	var checks map[string]*api.AgentCheck
-	if checks, err = c.agent.Checks(); err != nil {
-		return err
-	}
+	c.log.Info(fmt.Sprintf("Service '%s' (ID: %s) registered with Consul.", serviceRegistration.Name, serviceRegistration.ID))
 
-	var serviceCheck *api.AgentCheck
-	for _, check := range checks {
-		if check.ServiceID == c.id {
-			serviceCheck = check
-		}
-	}
+	go c.startTTLUpdater(config.TTL/2, serviceInstanceID)
 
-	if serviceCheck == nil {
-		return errors.New("serviceCheck is null")
-	}
-	c.checkId = serviceCheck.CheckID
-	c.update(as)
-
-	wlog.Info(fmt.Sprintf("started consul service id: %s", c.id))
-
-	go c.updateTTL(c.ttl/2, as)
+	c.updateTTLStatus()
 
 	return nil
 }
 
-func (c *Consul) update(as *api.AgentServiceRegistration) {
-	ok, err := c.check()
+func (c *Consul) startTTLUpdater(interval time.Duration, serviceID string) {
+	defer c.log.Info(fmt.Sprintf("Stopped Consul TTL updater for service ID: %s", serviceID))
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
 
-	if !ok {
-		s := "service not ready"
-		if err != nil {
-			s = err.Error()
+	for {
+		select {
+		case <-c.stop:
+			return
+		case <-ticker.C:
+			c.updateTTLStatus()
 		}
+	}
+}
 
-		if agentErr := c.agent.FailTTL(c.checkId, s); agentErr != nil {
-			c.handlePassTTLError(agentErr, as)
+func (c *Consul) updateTTLStatus() {
+	err := c.check()
+
+	if err != nil {
+		if agentErr := c.agent.FailTTL(c.checkID, err.Error()); agentErr != nil {
+			c.handleTTLUpdateError(agentErr)
 		}
 		c.ready = false
 	} else {
-		if agentErr := c.agent.PassTTL(c.checkId, "ready..."); agentErr != nil {
-			c.handlePassTTLError(agentErr, as)
+		if agentErr := c.agent.PassTTL(c.checkID, "Service is healthy."); agentErr != nil {
+			c.handleTTLUpdateError(agentErr)
 		} else {
 			c.ready = true
 		}
 	}
 }
 
-func (c *Consul) handlePassTTLError(err error, as *api.AgentServiceRegistration) {
-	var wrapErr api.StatusError
-	switch {
-	case errors.As(err, &wrapErr):
-		if wrapErr.Code == http.StatusInternalServerError {
-			// reconnect ?
-			wlog.Info(fmt.Sprintf("reconnect consul service id: %s", c.id))
-			if e := c.register(as); e != nil {
-				wlog.Error(fmt.Sprintf("reconnect consul service %s error: %s", c.id, e.Error()))
+func (c *Consul) handleTTLUpdateError(err error) {
+	var apiErr api.StatusError
+	if errors.As(err, &apiErr) {
+		// Перевіряємо, чи це помилка сервера Consul
+		if apiErr.Code == http.StatusInternalServerError {
+			c.log.Error(fmt.Sprintf("Consul returned internal server error during TTL update. Attempting to re-register service ID: %s. Error: %s", c.id, err.Error()))
+			if c.config != nil {
+				if regErr := c.RegisterService(*c.config); regErr != nil {
+					c.log.Error(fmt.Sprintf("Failed to re-register service %s (ID: %s) with Consul: %s", c.config.Name, c.id, regErr.Error()))
+				}
+			} else {
+				c.log.Error(fmt.Sprintf("Consul config is nil, cannot re-register service ID: %s", c.id))
 			}
 		}
-	default:
-		wlog.Error(err.Error())
+	} else {
+		c.log.Error(fmt.Sprintf("Error updating Consul TTL for service ID: %s. %s", c.id, err.Error()))
 	}
 }
 
-func (c *Consul) updateTTL(ttl time.Duration, as *api.AgentServiceRegistration) {
-	defer wlog.Info("stopped consul checker")
-
-	ticker := time.NewTicker(ttl / 2)
-	for {
-		select {
-		case <-c.stop:
-			return
-		case <-ticker.C:
-			c.update(as)
-		}
-	}
+func (c *Consul) IsReady() bool {
+	return c.ready
 }
 
 func (c *Consul) Shutdown() {
-	close(c.stop)
-	_ = c.agent.ServiceDeregister(c.id)
+	c.log.Info(fmt.Sprintf("Deregistering service ID: %s from Consul...", c.id))
+	close(c.stop) // Сигналізуємо горутині зупинитися
+	if err := c.agent.ServiceDeregister(c.id); err != nil {
+		c.log.Error(fmt.Sprintf("Failed to deregister service ID: %s from Consul: %s", c.id, err.Error()))
+	} else {
+		c.log.Info(fmt.Sprintf("Service ID: %s successfully deregistered from Consul.", c.id))
+	}
 }

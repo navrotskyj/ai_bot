@@ -36,7 +36,7 @@ func initAppResources(contextContext context.Context, configConfig *config.Confi
 		cleanup()
 		return nil, nil, err
 	}
-	cluster, cleanup4, err := setupCluster(configConfig, server)
+	cluster, cleanup4, err := setupCluster(configConfig, server, logger)
 	if err != nil {
 		cleanup3()
 		cleanup2()

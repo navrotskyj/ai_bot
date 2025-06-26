@@ -68,8 +68,8 @@ func log(cfg *config.Config) (*wlog.Logger, func(), error) {
 	return l, exit, nil
 }
 
-func setupCluster(cfg *config.Config, srv *grpc.Server) (*consul.Cluster, func(), error) {
-	c := consul.NewCluster(model.ServiceName, cfg.Service.Consul)
+func setupCluster(cfg *config.Config, srv *grpc.Server, l *wlog.Logger) (*consul.Cluster, func(), error) {
+	c := consul.NewCluster(model.ServiceName, cfg.Service.Consul, l)
 	host := srv.Host()
 	err := c.Start(cfg.Service.Id, host, srv.Port())
 
