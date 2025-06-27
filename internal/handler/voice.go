@@ -12,7 +12,7 @@ import (
 )
 
 type VoiceService interface {
-	PrepareGemini(ctx context.Context, flowConnection string, profileId int64, gp gemini.VoiceParams) (string, error)
+	PrepareGemini(ctx context.Context, flowConnection string, profileId, domainId int, gp gemini.VoiceParams) (string, error)
 	CallVoiceStream(stream ai_bots.VoiceBot_ConverseServer) error
 }
 
@@ -81,7 +81,7 @@ func (api *Voice) VoiceGemini(ctx context.Context, in *ai_bots.VoiceGeminiReques
 			}
 		}
 
-		id, err := api.svc.PrepareGemini(ctx, i.FlowConnection, i.ProfileId, gp)
+		id, err := api.svc.PrepareGemini(ctx, i.FlowConnection, int(i.ProfileId), int(i.DomainId), gp)
 		if err != nil {
 			api.log.Error(err.Error())
 			return nil, err

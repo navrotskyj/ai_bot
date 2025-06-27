@@ -3,7 +3,12 @@ package gemini
 import (
 	"encoding/json"
 	"errors"
+	"google.golang.org/genai"
 	"time"
+)
+
+const (
+	Name = "gemini"
 )
 
 type SessionResumption struct {
@@ -58,4 +63,13 @@ func (gp *VoiceParams) String() string {
 		s += part.Text
 	}
 	return s
+}
+
+func ClientConfigFromJson(src []byte) (*genai.ClientConfig, error) {
+	var cc genai.ClientConfig
+	err := json.Unmarshal(src, &cc)
+	if err != nil {
+		return nil, err
+	}
+	return &cc, nil
 }

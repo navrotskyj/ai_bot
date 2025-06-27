@@ -113,5 +113,13 @@ func apiFlags(cfg *config.Config) []cli.Flag {
 			Value:       "postgres://postgres:postgres@localhost:5432/webitel?sslmode=disable",
 			Destination: &cfg.SqlSettings.DSN,
 		},
+		&cli.StringFlag{
+			Name:        "data-encrypter",
+			Category:    "crypto",
+			Usage:       "Secret key",
+			EnvVars:     []string{"SECRET_KEY"},
+			Value:       "MY_SECRET_KEY", //
+			Destination: &cfg.Service.SecretKey,
+		},
 	}
 }

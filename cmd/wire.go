@@ -13,24 +13,27 @@ import (
 )
 
 var wireAppResourceSet = wire.NewSet(
-	log, grpcSrv, setupCluster, newFlow, setupSql,
+	log, grpcSrv, setupCluster, newFlow, setupSql, newDataEncrypter,
 )
 
 var wireAppHandlersSet = wire.NewSet(
 	store.NewProviderCredentialsStore,
-	service.NewVoice, wire.Bind(new(service.ProviderCredentialsStore), new(*store.ProviderCredentials)),
+	store.NewClientStore,
+	service.NewClient, wire.Bind(new(service.ProviderCredentialsStore), new(*store.ProviderCredentials)), wire.Bind(new(service.ClientStore), new(*store.ClientStore)),
+	service.NewVoice,
 	handler.NewVoice, wire.Bind(new(handler.VoiceService), new(*service.VoiceService)),
 )
 
 func initAppResources(context.Context, *config.Config) (*resources, func(), error) {
 	wire.Build(wireAppResourceSet, wire.Struct(new(resources),
-		"log", "store", "grpcSrv", "cluster", "flow"))
+		"log", "store", "grpcSrv", "cluster", "flow", "dataEncrypter"))
+
 	return &resources{}, nil, nil
 }
 
 func initAppHandlers(context.Context, *resources) (*handlers, error) {
 	wire.Build(wireAppHandlersSet,
-		wire.FieldsOf(new(*resources), "log", "store", "flow", "grpcSrv"),
+		wire.FieldsOf(new(*resources), "log", "store", "flow", "grpcSrv", "dataEncrypter"),
 		wire.Struct(new(handlers), "voice"),
 	)
 

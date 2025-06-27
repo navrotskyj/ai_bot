@@ -11,9 +11,10 @@ type SqlSettings struct {
 }
 
 type Service struct {
-	Id      string
-	Address string
-	Consul  string
+	Id        string
+	Address   string
+	Consul    string
+	SecretKey string
 }
 
 type LogSettings struct {

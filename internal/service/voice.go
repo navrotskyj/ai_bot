@@ -3,14 +3,11 @@ package service
 import (
 	"context"
 	"github.com/hashicorp/golang-lru/v2/expirable"
-	"github.com/hashicorp/golang-lru/v2/simplelru"
 	"github.com/webitel/ai_bots/gen/ai_bots"
 	"github.com/webitel/ai_bots/infra/flow"
-	"github.com/webitel/ai_bots/internal/model"
 	"github.com/webitel/ai_bots/internal/providers/gemini"
 	"github.com/webitel/ai_bots/internal/providers/openai"
 	"github.com/webitel/wlog"
-	"google.golang.org/genai"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 	"os"
@@ -22,48 +19,38 @@ const (
 	cacheTime = time.Minute
 )
 
-type ProviderCredentialsStore interface {
-	Get(ctx context.Context, id int, domainId int) (*model.ProviderCredentials, error)
-}
-
 type VoiceService struct {
-	ctx              context.Context
-	log              *wlog.Logger
-	flow             *flow.Manager
-	debugDir         string
-	request          *expirable.LRU[string, any]
-	geminiClients    *simplelru.LRU[int64, *genai.Client]
-	credentialsStore ProviderCredentialsStore
+	ctx      context.Context
+	log      *wlog.Logger
+	flow     *flow.Manager
+	debugDir string
+	request  *expirable.LRU[string, any]
+	cs       *ClientService
 }
 
-func NewVoice(ctx context.Context, log *wlog.Logger, f *flow.Manager, c ProviderCredentialsStore) *VoiceService {
-	geminiClients, err := simplelru.NewLRU[int64, *genai.Client](cacheSize, nil)
-	if err != nil {
-		panic(err.Error()) // cacheSize == 0
-	}
+func NewVoice(ctx context.Context, log *wlog.Logger, f *flow.Manager, cs *ClientService) *VoiceService {
 
 	return &VoiceService{
-		ctx:              ctx,
-		credentialsStore: c,
-		log:              log,
-		flow:             f,
-		debugDir:         os.Getenv("DEBUG_VOICE_DIR"),
-		request:          expirable.NewLRU[string, any](cacheSize, nil, cacheTime),
-		geminiClients:    geminiClients,
+		cs:       cs,
+		ctx:      ctx,
+		log:      log,
+		flow:     f,
+		debugDir: os.Getenv("DEBUG_VOICE_DIR"),
+		request:  expirable.NewLRU[string, any](cacheSize, nil, cacheTime),
 	}
 }
 
-func (v *VoiceService) PrepareGemini(_ context.Context, flowConnection string, profileId int64, gp gemini.VoiceParams) (string, error) {
+func (v *VoiceService) PrepareGemini(ctx context.Context, flowConnection string, profileId, domainId int, gp gemini.VoiceParams) (string, error) {
 	if err := gp.Valid(); err != nil {
 		return "", status.Error(codes.InvalidArgument, err.Error())
 	}
 
-	cli, err := v.getGeminiClient(profileId)
+	cli, err := v.cs.Get(ctx, profileId, domainId)
 	if err != nil {
 		return "", err
 	}
 
-	g := gemini.NewVoiceSession(cli, v.log, flowConnection, gp)
+	g := gemini.NewVoiceSession(cli.(*gemini.Client), v.log, flowConnection, gp)
 
 	v.request.Add(g.Id(), g)
 	return g.Id(), nil
@@ -102,22 +89,4 @@ func (v *VoiceService) CallVoiceStream(stream ai_bots.VoiceBot_ConverseServer) e
 	}
 
 	return status.Errorf(codes.Internal, "unexpected type %T", r)
-}
-
-func (v *VoiceService) getGeminiClient(profileId int64) (*genai.Client, error) {
-	cli, _ := v.geminiClients.Get(profileId)
-	if cli != nil {
-		return cli, nil
-	}
-	// TODO group + db
-	var err error
-	cli, err = genai.NewClient(v.ctx, &genai.ClientConfig{
-		APIKey: os.Getenv("GEMINI_API_KEY"),
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	v.geminiClients.Add(profileId, cli)
-	return cli, nil
 }

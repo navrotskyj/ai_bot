@@ -44,20 +44,21 @@ message VoiceGeminiRequest {
       int32 sec = 2;
     }
     string flow_connection = 1;
-    int64 profile_id = 2;
-    SystemInstruction system_instruction = 3;
-    string voice_name = 4;
-    bytes functions = 5; // TODO
-    string transcribe_client = 6;
-    string transcribe_model = 7;
-    string language = 8;
-    float temperature = 9;
-    SessionResumption session_resumption = 10;
-    string media_resolution = 11;
-    string model = 12;
-    string start_message = 13;
-    string call_id = 14;
-    repeated TimeoutEvent events = 15;
+    int64 domain_id = 2;
+    int64 profile_id = 3;
+    SystemInstruction system_instruction = 4;
+    string voice_name = 5;
+    bytes functions = 6; // TODO
+    string transcribe_client = 7;
+    string transcribe_model = 8;
+    string language = 9;
+    float temperature = 10;
+    SessionResumption session_resumption = 11;
+    string media_resolution = 12;
+    string model = 13;
+    string start_message = 14;
+    string call_id = 15;
+    repeated TimeoutEvent events = 16;
   }
 
   oneof input {

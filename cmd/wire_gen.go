@@ -52,14 +52,25 @@ func initAppResources(contextContext context.Context, configConfig *config.Confi
 		cleanup()
 		return nil, nil, err
 	}
+	dataEncrypter, cleanup6, err := newDataEncrypter(configConfig)
+	if err != nil {
+		cleanup5()
+		cleanup4()
+		cleanup3()
+		cleanup2()
+		cleanup()
+		return nil, nil, err
+	}
 	cmdResources := &resources{
-		log:     logger,
-		store:   store,
-		grpcSrv: server,
-		cluster: cluster,
-		flow:    manager,
+		log:           logger,
+		store:         store,
+		grpcSrv:       server,
+		cluster:       cluster,
+		flow:          manager,
+		dataEncrypter: dataEncrypter,
 	}
 	return cmdResources, func() {
+		cleanup6()
 		cleanup5()
 		cleanup4()
 		cleanup3()
@@ -71,9 +82,12 @@ func initAppResources(contextContext context.Context, configConfig *config.Confi
 func initAppHandlers(contextContext context.Context, cmdResources *resources) (*handlers, error) {
 	logger := cmdResources.log
 	manager := cmdResources.flow
+	clientStore := store.NewClientStore(logger)
 	sqlStore := cmdResources.store
-	providerCredentials := store.NewProviderCredentialsStore(sqlStore, logger)
-	voiceService := service.NewVoice(contextContext, logger, manager, providerCredentials)
+	dataEncrypter := cmdResources.dataEncrypter
+	providerCredentials := store.NewProviderCredentialsStore(sqlStore, dataEncrypter, logger)
+	clientService := service.NewClient(contextContext, logger, clientStore, providerCredentials)
+	voiceService := service.NewVoice(contextContext, logger, manager, clientService)
 	server := cmdResources.grpcSrv
 	voice := handler.NewVoice(voiceService, server, logger)
 	cmdHandlers := &handlers{
@@ -85,7 +99,7 @@ func initAppHandlers(contextContext context.Context, cmdResources *resources) (*
 // wire.go:
 
 var wireAppResourceSet = wire.NewSet(
-	log, grpcSrv, setupCluster, newFlow, setupSql,
+	log, grpcSrv, setupCluster, newFlow, setupSql, newDataEncrypter,
 )
 
-var wireAppHandlersSet = wire.NewSet(store.NewProviderCredentialsStore, service.NewVoice, wire.Bind(new(service.ProviderCredentialsStore), new(*store.ProviderCredentials)), handler.NewVoice, wire.Bind(new(handler.VoiceService), new(*service.VoiceService)))
+var wireAppHandlersSet = wire.NewSet(store.NewProviderCredentialsStore, store.NewClientStore, service.NewClient, wire.Bind(new(service.ProviderCredentialsStore), new(*store.ProviderCredentials)), wire.Bind(new(service.ClientStore), new(*store.ClientStore)), service.NewVoice, handler.NewVoice, wire.Bind(new(handler.VoiceService), new(*service.VoiceService)))

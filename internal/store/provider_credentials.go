@@ -2,20 +2,23 @@ package store
 
 import (
 	"context"
+	"github.com/webitel/ai_bots/infra/encrypter"
 	"github.com/webitel/ai_bots/infra/sql"
 	"github.com/webitel/ai_bots/internal/model"
 	"github.com/webitel/wlog"
 )
 
 type ProviderCredentials struct {
-	db  sql.Store
-	log *wlog.Logger
+	db            sql.Store
+	log           *wlog.Logger
+	dataEncrypter *encrypter.DataEncrypter
 }
 
-func NewProviderCredentialsStore(db sql.Store, log *wlog.Logger) *ProviderCredentials {
+func NewProviderCredentialsStore(db sql.Store, de *encrypter.DataEncrypter, log *wlog.Logger) *ProviderCredentials {
 	return &ProviderCredentials{
-		db:  db,
-		log: log,
+		db:            db,
+		log:           log,
+		dataEncrypter: de,
 	}
 }
 
@@ -34,6 +37,13 @@ where id = $1 and domain_id = $2`, id, domainId)
 	if err != nil {
 		return nil, err
 	}
+
+	/* TODO
+	res.Credentials, err = s.dataEncrypter.Decrypt(res.Credentials)
+	if err != nil {
+		return nil, err
+	}
+	*/
 
 	return &res, nil
 }

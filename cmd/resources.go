@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/webitel/ai_bots/config"
 	"github.com/webitel/ai_bots/infra/consul"
+	"github.com/webitel/ai_bots/infra/encrypter"
 	"github.com/webitel/ai_bots/infra/flow"
 	"github.com/webitel/ai_bots/infra/grpc"
 	_ "github.com/webitel/ai_bots/infra/resolver"
@@ -19,11 +20,12 @@ type handlers struct {
 }
 
 type resources struct {
-	log     *wlog.Logger
-	grpcSrv *grpc.Server
-	cluster *consul.Cluster
-	flow    *flow.Manager
-	store   sql.Store
+	log           *wlog.Logger
+	grpcSrv       *grpc.Server
+	cluster       *consul.Cluster
+	flow          *flow.Manager
+	store         sql.Store
+	dataEncrypter *encrypter.DataEncrypter
 }
 
 func grpcSrv(cfg *config.Config, l *wlog.Logger) (*grpc.Server, func(), error) {
@@ -106,5 +108,16 @@ func setupSql(ctx context.Context, log *wlog.Logger, cfg *config.Config) (sql.St
 		if err != nil {
 			wlog.Error(err.Error(), wlog.Err(err))
 		}
+	}, nil
+}
+
+func newDataEncrypter(cfg *config.Config) (*encrypter.DataEncrypter, func(), error) {
+	de, err := encrypter.New([]byte(cfg.Service.SecretKey))
+	if err != nil {
+		return nil, nil, err
+	}
+	cfg.Service.SecretKey = ""
+	return de, func() {
+
 	}, nil
 }

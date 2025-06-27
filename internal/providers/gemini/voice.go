@@ -27,13 +27,13 @@ type VoiceSession struct {
 	log            *wlog.Logger
 	id             string
 	cbQueue        utils.SliceQueue[*genai.FunctionResponse]
-	cli            *genai.Client
+	cli            *Client
 	flowConnection string
 	params         VoiceParams
 	outDebug       *os.File
 }
 
-func NewVoiceSession(cli *genai.Client, log *wlog.Logger, flowConnection string, params VoiceParams) *VoiceSession {
+func NewVoiceSession(cli *Client, log *wlog.Logger, flowConnection string, params VoiceParams) *VoiceSession {
 	if params.Model == "" {
 		params.Model = defaultGeminiModel
 	}
