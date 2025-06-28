@@ -2,10 +2,10 @@ package service
 
 import (
 	"context"
-	"errors"
+
 	"fmt"
 	"github.com/webitel/ai_bots/internal/model"
-	"github.com/webitel/ai_bots/internal/providers/gemini"
+	"github.com/webitel/ai_bots/internal/providers"
 	"github.com/webitel/wlog"
 	"golang.org/x/sync/singleflight"
 )
@@ -15,8 +15,8 @@ type ProviderCredentialsStore interface {
 }
 
 type ClientStore interface {
-	Get(id int) (model.Client, error)
-	Add(id int, client model.Client) error
+	Get(id int) (providers.Client, error)
+	Add(id int, client providers.Client) error
 }
 
 type ClientService struct {
@@ -24,50 +24,53 @@ type ClientService struct {
 	log           *wlog.Logger
 	clientsStore  ClientStore
 	providerStore ProviderCredentialsStore
+	pm            *providers.ProviderManager
 	sg            singleflight.Group
 }
 
-func NewClient(ctx context.Context, log *wlog.Logger, cs ClientStore, ps ProviderCredentialsStore) *ClientService {
+func NewClient(ctx context.Context, log *wlog.Logger, cs ClientStore, pm *providers.ProviderManager, ps ProviderCredentialsStore) *ClientService {
 	return &ClientService{
 		ctx:           ctx,
 		log:           log,
 		clientsStore:  cs,
 		providerStore: ps,
+		pm:            pm,
 	}
 }
 
-func (s *ClientService) Get(ctx context.Context, profileId int, domainId int) (model.Client, error) {
+func (s *ClientService) Provider(name string) (providers.Provider, error) {
+	return s.pm.Get(name)
+}
+
+func (s *ClientService) Get(ctx context.Context, profileId int, domainId int) (providers.Client, error) {
 	cli, _ := s.clientsStore.Get(profileId)
 	if cli != nil {
 		return cli, nil
 	}
 
 	c, err, shared := s.sg.Do(fmt.Sprintf("%d-%d", profileId, domainId), func() (any, error) {
-		pc, err := s.providerStore.Get(ctx, profileId, domainId)
+		var err error
+		var pc *model.ProviderCredentials
+		var pr providers.Provider
+
+		pc, err = s.providerStore.Get(ctx, profileId, domainId)
 		if err != nil {
 			return nil, err
 		}
 
-		switch pc.ProviderName {
-		case gemini.Name:
-			cli, err = gemini.NewClient(s.ctx, *pc)
-		default:
-			return nil, errors.New("invalid provider")
-		}
-
+		pr, err = s.pm.Get(pc.ProviderName)
 		if err != nil {
 			return nil, err
 		}
 
-		return cli, nil
-
+		return pr.NewClient(s.ctx, *pc)
 	})
 
 	if err != nil {
 		return nil, err
 	}
 
-	cli = c.(model.Client)
+	cli = c.(providers.Client)
 
 	if !shared {
 		_ = s.clientsStore.Add(profileId, cli)

@@ -2,10 +2,6 @@ package providers
 
 import "time"
 
-type Service interface {
-	DebugDir() string
-}
-
 func Schedule(what func(), delay time.Duration) chan struct{} {
 	stop := make(chan struct{})
 

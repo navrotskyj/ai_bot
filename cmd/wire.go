@@ -8,6 +8,8 @@ import (
 	"github.com/google/wire"
 	"github.com/webitel/ai_bots/config"
 	"github.com/webitel/ai_bots/internal/handler"
+	"github.com/webitel/ai_bots/internal/providers"
+	"github.com/webitel/ai_bots/internal/providers/gemini"
 	"github.com/webitel/ai_bots/internal/service"
 	"github.com/webitel/ai_bots/internal/store"
 )
@@ -16,7 +18,16 @@ var wireAppResourceSet = wire.NewSet(
 	log, grpcSrv, setupCluster, newFlow, setupSql, newDataEncrypter,
 )
 
+func provideProviderList(gemini *gemini.Provider /*, openai *openai.Provider */) []providers.Provider {
+	return []providers.Provider{gemini /*, openai */}
+}
+
 var wireAppHandlersSet = wire.NewSet(
+	gemini.New,
+	wire.Bind(new(providers.Provider), new(*gemini.Provider)),
+	provideProviderList,
+	providers.NewProviderManager,
+
 	store.NewProviderCredentialsStore,
 	store.NewSessionLogStore,
 	store.NewClientStore,

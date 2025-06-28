@@ -2,8 +2,6 @@ module github.com/webitel/ai_bots
 
 go 1.24.1
 
-toolchain go1.24.3
-
 require (
 	github.com/Microsoft/cognitive-services-speech-sdk-go v1.43.1-0.20250418171739-32d0edd08e1f
 	github.com/WqyJh/go-openai-realtime v0.6.0

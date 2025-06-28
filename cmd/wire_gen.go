@@ -11,6 +11,8 @@ import (
 	"github.com/google/wire"
 	"github.com/webitel/ai_bots/config"
 	"github.com/webitel/ai_bots/internal/handler"
+	"github.com/webitel/ai_bots/internal/providers"
+	"github.com/webitel/ai_bots/internal/providers/gemini"
 	"github.com/webitel/ai_bots/internal/service"
 	"github.com/webitel/ai_bots/internal/store"
 )
@@ -83,10 +85,13 @@ func initAppHandlers(contextContext context.Context, cmdResources *resources) (*
 	logger := cmdResources.log
 	manager := cmdResources.flow
 	clientStore := store.NewClientStore(logger)
+	provider := gemini.New(manager, logger)
+	v := provideProviderList(provider)
+	providerManager := providers.NewProviderManager(v)
 	sqlStore := cmdResources.store
 	dataEncrypter := cmdResources.dataEncrypter
 	providerCredentials := store.NewProviderCredentialsStore(sqlStore, dataEncrypter, logger)
-	clientService := service.NewClient(contextContext, logger, clientStore, providerCredentials)
+	clientService := service.NewClient(contextContext, logger, clientStore, providerManager, providerCredentials)
 	sessionLogStore := store.NewSessionLogStore(sqlStore, logger)
 	sessionLogService := service.NewSessionLog(contextContext, logger, sessionLogStore)
 	voiceService := service.NewVoice(contextContext, logger, manager, clientService, sessionLogService)
@@ -104,4 +109,8 @@ var wireAppResourceSet = wire.NewSet(
 	log, grpcSrv, setupCluster, newFlow, setupSql, newDataEncrypter,
 )
 
-var wireAppHandlersSet = wire.NewSet(store.NewProviderCredentialsStore, store.NewSessionLogStore, store.NewClientStore, service.NewSessionLog, wire.Bind(new(service.SessionLogStore), new(*store.SessionLogStore)), service.NewClient, wire.Bind(new(service.ProviderCredentialsStore), new(*store.ProviderCredentials)), wire.Bind(new(service.ClientStore), new(*store.ClientStore)), service.NewVoice, handler.NewVoice, wire.Bind(new(handler.VoiceService), new(*service.VoiceService)))
+func provideProviderList(gemini2 *gemini.Provider) []providers.Provider {
+	return []providers.Provider{gemini2}
+}
+
+var wireAppHandlersSet = wire.NewSet(gemini.New, wire.Bind(new(providers.Provider), new(*gemini.Provider)), provideProviderList, providers.NewProviderManager, store.NewProviderCredentialsStore, store.NewSessionLogStore, store.NewClientStore, service.NewSessionLog, wire.Bind(new(service.SessionLogStore), new(*store.SessionLogStore)), service.NewClient, wire.Bind(new(service.ProviderCredentialsStore), new(*store.ProviderCredentials)), wire.Bind(new(service.ClientStore), new(*store.ClientStore)), service.NewVoice, handler.NewVoice, wire.Bind(new(handler.VoiceService), new(*service.VoiceService)))

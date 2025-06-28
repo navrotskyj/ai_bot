@@ -15,7 +15,6 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 	"io"
 	"os"
-	"time"
 )
 
 var (
@@ -24,7 +23,24 @@ var (
 	defaultGeminiModel = "gemini-2.0-flash-live-001"
 )
 
+type Provider struct {
+	fm  *flow.Manager
+	log *wlog.Logger
+}
+
+func New(fm *flow.Manager, log *wlog.Logger) *Provider {
+	return &Provider{
+		fm:  fm,
+		log: log,
+	}
+}
+
+func (p *Provider) Name() string {
+	return Name
+}
+
 type VoiceSession struct {
+	fm             *flow.Manager
 	log            *wlog.Logger
 	id             string
 	cbQueue        utils.SliceQueue[*genai.FunctionResponse]
@@ -35,36 +51,6 @@ type VoiceSession struct {
 	SessionLog     model.SessionLog
 }
 
-func NewVoiceSession(cli *Client, log *wlog.Logger, flowConnection string, params VoiceParams) *VoiceSession {
-	if params.Model == "" {
-		params.Model = defaultGeminiModel
-	}
-	id := model.NewId()
-	g := &VoiceSession{
-		log:            log.With(wlog.String("id", id), wlog.String("model", params.Model)),
-		id:             id,
-		cbQueue:        utils.SliceQueue[*genai.FunctionResponse]{},
-		cli:            cli,
-		flowConnection: flowConnection,
-		params:         params,
-		outDebug:       nil,
-		SessionLog: model.SessionLog{
-			CreatedAt:     time.Now(),
-			StartAt:       nil,
-			StopAt:        nil,
-			CallId:        "",
-			Model:         params.Model,
-			DialogId:      id,
-			ProfileId:     cli.Id(),
-			Transcripts:   nil,
-			Error:         nil,
-			FunctionCalls: nil,
-		},
-	}
-
-	return g
-}
-
 func (g *VoiceSession) Id() string {
 	return g.id
 }
@@ -73,10 +59,11 @@ func (g *VoiceSession) Log() *model.SessionLog {
 	return &g.SessionLog
 }
 
-func Voice(v providers.Service, fm *flow.Manager, stream ai_bots.VoiceBot_ConverseServer, g *VoiceSession) error {
+func (g *VoiceSession) Voice(v providers.VoiceService, stream ai_bots.VoiceBot_ConverseServer) error {
 	var session *genai.Session
 	var voiceMessage *ai_bots.AudioRequest
 	var err error
+	fm := g.fm
 
 	if v.DebugDir() != "" {
 		g.outDebug, err = os.OpenFile(v.DebugDir()+g.id+".raw", os.O_WRONLY|os.O_CREATE, 0644)
