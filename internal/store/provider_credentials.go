@@ -32,7 +32,10 @@ func (s *ProviderCredentials) Get(ctx context.Context, id int, domainId int) (*m
     provider_name,
     credentials
 from ai_bridge.provider_credentials
-where id = $1 and domain_id = $2`, id, domainId)
+where id = @id and domain_id = @domain_id`, map[string]any{
+		"id":        id,
+		"domain_id": domainId,
+	})
 
 	if err != nil {
 		return nil, err

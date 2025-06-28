@@ -2,6 +2,7 @@ package sql
 
 import (
 	"context"
+	"github.com/jackc/pgx/v5"
 )
 
 type Rows interface {
@@ -41,8 +42,9 @@ type Rows interface {
 }
 
 type Store interface {
-	Select(ctx context.Context, out any, query string, args ...any) error
-	Query(ctx context.Context, sql string, args ...any) (Rows, error)
-	Get(ctx context.Context, out any, query string, args ...any) error
+	Select(ctx context.Context, out any, query string, args pgx.NamedArgs) error
+	Query(ctx context.Context, sql string, args pgx.NamedArgs) (Rows, error)
+	Get(ctx context.Context, out any, query string, args pgx.NamedArgs) error
+	Exec(ctx context.Context, sql string, args pgx.NamedArgs) error
 	Close() error
 }

@@ -9,13 +9,27 @@ import (
 	"github.com/sashabaranov/go-openai"
 	"github.com/webitel/ai_bots/gen/ai_bots"
 	"github.com/webitel/ai_bots/infra/flow"
+	"github.com/webitel/ai_bots/internal/model"
 	"github.com/webitel/ai_bots/internal/providers"
 	"go.uber.org/zap/buffer"
 	"log"
 	"os"
 )
 
-type VoiceSession interface {
+const (
+	Name = "openai"
+)
+
+type VoiceSession struct {
+	SessionLog model.SessionLog
+}
+
+func (g *VoiceSession) Id() string {
+	return "todo"
+}
+
+func (g *VoiceSession) Log() *model.SessionLog {
+	return &g.SessionLog
 }
 
 func Voice(v providers.Service, fm *flow.Manager, stream ai_bots.VoiceBot_ConverseServer, in any) error {

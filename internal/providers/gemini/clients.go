@@ -7,7 +7,6 @@ import (
 )
 
 type Client struct {
-	id       int
 	provider model.ProviderCredentials
 	*genai.Client
 }

@@ -15,6 +15,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 	"io"
 	"os"
+	"time"
 )
 
 var (
@@ -31,6 +32,7 @@ type VoiceSession struct {
 	flowConnection string
 	params         VoiceParams
 	outDebug       *os.File
+	SessionLog     model.SessionLog
 }
 
 func NewVoiceSession(cli *Client, log *wlog.Logger, flowConnection string, params VoiceParams) *VoiceSession {
@@ -46,13 +48,29 @@ func NewVoiceSession(cli *Client, log *wlog.Logger, flowConnection string, param
 		flowConnection: flowConnection,
 		params:         params,
 		outDebug:       nil,
+		SessionLog: model.SessionLog{
+			CreatedAt:     time.Now(),
+			StartAt:       nil,
+			StopAt:        nil,
+			CallId:        "",
+			Model:         params.Model,
+			DialogId:      id,
+			ProfileId:     cli.Id(),
+			Transcripts:   nil,
+			Error:         nil,
+			FunctionCalls: nil,
+		},
 	}
 
 	return g
 }
 
-func (v *VoiceSession) Id() string {
-	return v.id
+func (g *VoiceSession) Id() string {
+	return g.id
+}
+
+func (g *VoiceSession) Log() *model.SessionLog {
+	return &g.SessionLog
 }
 
 func Voice(v providers.Service, fm *flow.Manager, stream ai_bots.VoiceBot_ConverseServer, g *VoiceSession) error {
@@ -69,6 +87,11 @@ func Voice(v providers.Service, fm *flow.Manager, stream ai_bots.VoiceBot_Conver
 	}
 
 	g.log.Debug("starting gemini: " + g.params.String())
+
+	g.SessionLog.Start()
+	defer func() {
+		g.SessionLog.Stop(err)
+	}()
 
 	flowCtx := fm.WithConnection(stream.Context(), g.flowConnection)
 
@@ -152,7 +175,7 @@ func Voice(v providers.Service, fm *flow.Manager, stream ai_bots.VoiceBot_Conver
 	}
 
 	defer func() {
-		session.Close()
+		_ = session.Close()
 		g.log.Info("session closed")
 	}()
 
@@ -233,7 +256,7 @@ func Voice(v providers.Service, fm *flow.Manager, stream ai_bots.VoiceBot_Conver
 						}
 
 						if part.InlineData != nil {
-							stream.Send(&ai_bots.AudioResponse{
+							_ = stream.Send(&ai_bots.AudioResponse{
 								AudioData: part.InlineData.Data,
 							})
 						}

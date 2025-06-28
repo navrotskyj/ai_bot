@@ -20,6 +20,7 @@ require (
 	github.com/urfave/cli/v2 v2.27.6
 	github.com/webitel/wlog v0.0.0-20250325101442-de4f125c1ec7
 	go.uber.org/zap v1.27.0
+	golang.org/x/crypto v0.37.0
 	golang.org/x/sync v0.14.0
 	google.golang.org/genai v1.9.0
 	google.golang.org/grpc v1.73.0
@@ -66,7 +67,6 @@ require (
 	go.opentelemetry.io/otel/metric v1.36.0 // indirect
 	go.opentelemetry.io/otel/trace v1.36.0 // indirect
 	go.uber.org/multierr v1.11.0 // indirect
-	golang.org/x/crypto v0.37.0 // indirect
 	golang.org/x/exp v0.0.0-20250305212735-054e65f0b394 // indirect
 	golang.org/x/net v0.38.0 // indirect
 	golang.org/x/sys v0.32.0 // indirect

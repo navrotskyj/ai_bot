@@ -34,16 +34,16 @@ func New(ctx context.Context, dsn string, log *wlog.Logger) (sql.Store, error) {
 	return db, nil
 }
 
-func (db *DB) Select(ctx context.Context, out any, query string, args ...any) error {
-	return pgxscan.Select(ctx, db.pool, out, query, args...)
+func (db *DB) Select(ctx context.Context, out any, query string, args pgx.NamedArgs) error {
+	return pgxscan.Select(ctx, db.pool, out, query, args)
 }
 
-func (db *DB) Get(ctx context.Context, out any, query string, args ...any) error {
-	return pgxscan.Get(ctx, db.pool, out, query, args...)
+func (db *DB) Get(ctx context.Context, out any, query string, args pgx.NamedArgs) error {
+	return pgxscan.Get(ctx, db.pool, out, query, args)
 }
 
-func (db *DB) Query(ctx context.Context, sql string, args ...any) (sql.Rows, error) {
-	r, err := db.pool.Query(ctx, sql, args...)
+func (db *DB) Query(ctx context.Context, sql string, args pgx.NamedArgs) (sql.Rows, error) {
+	r, err := db.pool.Query(ctx, sql, args)
 	if err != nil {
 		return nil, err
 	}
@@ -51,6 +51,15 @@ func (db *DB) Query(ctx context.Context, sql string, args ...any) (sql.Rows, err
 	return &rows{
 		Rows: r,
 	}, nil
+}
+
+func (db *DB) Exec(ctx context.Context, sql string, args pgx.NamedArgs) error {
+	_, err := db.pool.Exec(ctx, sql, args)
+	if err != nil {
+		return err
+	}
+
+	return nil
 }
 
 func (db *DB) Close() error {

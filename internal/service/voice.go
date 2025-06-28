@@ -5,6 +5,7 @@ import (
 	"github.com/hashicorp/golang-lru/v2/expirable"
 	"github.com/webitel/ai_bots/gen/ai_bots"
 	"github.com/webitel/ai_bots/infra/flow"
+	"github.com/webitel/ai_bots/internal/model"
 	"github.com/webitel/ai_bots/internal/providers/gemini"
 	"github.com/webitel/ai_bots/internal/providers/openai"
 	"github.com/webitel/wlog"
@@ -19,24 +20,29 @@ const (
 	cacheTime = time.Minute
 )
 
+type VoiceSession interface {
+	Log() *model.SessionLog
+}
+
 type VoiceService struct {
 	ctx      context.Context
 	log      *wlog.Logger
 	flow     *flow.Manager
 	debugDir string
-	request  *expirable.LRU[string, any]
+	session  *expirable.LRU[string, VoiceSession]
 	cs       *ClientService
+	sl       *SessionLogService
 }
 
-func NewVoice(ctx context.Context, log *wlog.Logger, f *flow.Manager, cs *ClientService) *VoiceService {
-
+func NewVoice(ctx context.Context, log *wlog.Logger, f *flow.Manager, cs *ClientService, sl *SessionLogService) *VoiceService {
 	return &VoiceService{
 		cs:       cs,
+		sl:       sl,
 		ctx:      ctx,
 		log:      log,
 		flow:     f,
 		debugDir: os.Getenv("DEBUG_VOICE_DIR"),
-		request:  expirable.NewLRU[string, any](cacheSize, nil, cacheTime),
+		session:  expirable.NewLRU[string, VoiceSession](cacheSize, nil, cacheTime),
 	}
 }
 
@@ -52,7 +58,7 @@ func (v *VoiceService) PrepareGemini(ctx context.Context, flowConnection string,
 
 	g := gemini.NewVoiceSession(cli.(*gemini.Client), v.log, flowConnection, gp)
 
-	v.request.Add(g.Id(), g)
+	v.session.Add(g.Id(), g)
 	return g.Id(), nil
 }
 
@@ -65,15 +71,17 @@ func (v *VoiceService) CallVoiceStream(stream ai_bots.VoiceBot_ConverseServer) e
 	if err != nil {
 		return err
 	}
+
 	switch m := r.Data.(type) {
 	case *ai_bots.AudioRequest_Metadata:
-		voice, _ := v.request.Get(m.Metadata.InitialAiMessage) // todo
+		voice, _ := v.session.Get(m.Metadata.InitialAiMessage) // todo
 		if voice == nil {
-			return status.Error(codes.NotFound, "audio request not found")
+			return status.Error(codes.NotFound, "audio metadata not found")
 		}
 
 		defer func() {
-			v.request.Remove(m.Metadata.InitialAiMessage)
+			v.session.Remove(m.Metadata.InitialAiMessage)
+			v.logSession(voice)
 		}()
 
 		switch session := voice.(type) {
@@ -81,7 +89,6 @@ func (v *VoiceService) CallVoiceStream(stream ai_bots.VoiceBot_ConverseServer) e
 			return gemini.Voice(v, v.flow, stream, session)
 		case *openai.VoiceSession:
 			return openai.Voice(v, v.flow, stream, session)
-
 		}
 
 	default:
@@ -89,4 +96,14 @@ func (v *VoiceService) CallVoiceStream(stream ai_bots.VoiceBot_ConverseServer) e
 	}
 
 	return status.Errorf(codes.Internal, "unexpected type %T", r)
+}
+
+func (v *VoiceService) logSession(s VoiceSession) {
+	log := s.Log()
+	if log != nil {
+		err := v.sl.Create(v.ctx, log)
+		if err != nil {
+			v.log.Error("unable to create session log", wlog.Err(err))
+		}
+	}
 }

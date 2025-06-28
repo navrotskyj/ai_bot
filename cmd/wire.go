@@ -18,7 +18,9 @@ var wireAppResourceSet = wire.NewSet(
 
 var wireAppHandlersSet = wire.NewSet(
 	store.NewProviderCredentialsStore,
+	store.NewSessionLogStore,
 	store.NewClientStore,
+	service.NewSessionLog, wire.Bind(new(service.SessionLogStore), new(*store.SessionLogStore)),
 	service.NewClient, wire.Bind(new(service.ProviderCredentialsStore), new(*store.ProviderCredentials)), wire.Bind(new(service.ClientStore), new(*store.ClientStore)),
 	service.NewVoice,
 	handler.NewVoice, wire.Bind(new(handler.VoiceService), new(*service.VoiceService)),
