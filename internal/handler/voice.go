@@ -8,11 +8,13 @@ import (
 	"github.com/webitel/ai_bots/infra/grpc"
 	"github.com/webitel/ai_bots/internal/providers/gemini"
 	"github.com/webitel/wlog"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 	"time"
 )
 
 type VoiceService interface {
-	PrepareGemini(ctx context.Context, flowConnection string, profileId, domainId int, gp gemini.VoiceParams) (string, error)
+	Prepare(ctx context.Context, flowConnection string, profileId, domainId int, params any) (string, error)
 	CallVoiceStream(stream ai_bots.VoiceBot_ConverseServer) error
 }
 
@@ -81,7 +83,11 @@ func (api *Voice) VoiceGemini(ctx context.Context, in *ai_bots.VoiceGeminiReques
 			}
 		}
 
-		id, err := api.svc.PrepareGemini(ctx, i.FlowConnection, int(i.ProfileId), int(i.DomainId), gp)
+		if err := gp.Valid(); err != nil {
+			return nil, status.Error(codes.InvalidArgument, err.Error())
+		}
+
+		id, err := api.svc.Prepare(ctx, i.FlowConnection, int(i.ProfileId), int(i.DomainId), gp)
 		if err != nil {
 			api.log.Error(err.Error())
 			return nil, err

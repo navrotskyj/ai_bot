@@ -17,7 +17,7 @@ import (
 
 const (
 	cacheSize = 1000
-	cacheTime = time.Minute
+	cacheTime = time.Minute * 20
 )
 
 type VoiceService struct {
@@ -42,10 +42,7 @@ func NewVoice(ctx context.Context, log *wlog.Logger, f *flow.Manager, cs *Client
 	}
 }
 
-func (v *VoiceService) PrepareGemini(ctx context.Context, flowConnection string, profileId, domainId int, gp gemini.VoiceParams) (string, error) {
-	if err := gp.Valid(); err != nil {
-		return "", status.Error(codes.InvalidArgument, err.Error())
-	}
+func (v *VoiceService) Prepare(ctx context.Context, flowConnection string, profileId, domainId int, params any) (string, error) {
 
 	cli, err := v.cs.Get(ctx, profileId, domainId)
 	if err != nil {
@@ -57,7 +54,7 @@ func (v *VoiceService) PrepareGemini(ctx context.Context, flowConnection string,
 		return "", status.Error(codes.InvalidArgument, "client is not gemini")
 	}
 
-	g := cli.NewVoiceSession(flowConnection, gp)
+	g := cli.NewVoiceSession(flowConnection, params)
 
 	v.voiceSession.Add(g.Id(), g)
 

@@ -8,10 +8,6 @@ import (
 	"io"
 )
 
-type VoiceService interface {
-	DebugDir() string
-}
-
 type Client interface {
 	Id() int
 	NewVoiceSession(
