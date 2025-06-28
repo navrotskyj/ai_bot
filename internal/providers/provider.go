@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/webitel/ai_bots/gen/ai_bots"
 	"github.com/webitel/ai_bots/internal/model"
+	"io"
 )
 
 type VoiceService interface {
@@ -24,7 +25,7 @@ type VoiceSession interface {
 	Id() string
 	Log() *model.SessionLog
 	Voice(
-		v VoiceService,
+		debugWriter io.Writer,
 		stream ai_bots.VoiceBot_ConverseServer,
 	) error
 }

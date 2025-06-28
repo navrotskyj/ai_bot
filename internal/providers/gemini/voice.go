@@ -14,7 +14,6 @@ import (
 	"google.golang.org/genai"
 	"google.golang.org/protobuf/types/known/structpb"
 	"io"
-	"os"
 )
 
 var (
@@ -47,7 +46,6 @@ type VoiceSession struct {
 	cli            *Client
 	flowConnection string
 	params         VoiceParams
-	outDebug       *os.File
 	SessionLog     model.SessionLog
 }
 
@@ -59,19 +57,11 @@ func (g *VoiceSession) Log() *model.SessionLog {
 	return &g.SessionLog
 }
 
-func (g *VoiceSession) Voice(v providers.VoiceService, stream ai_bots.VoiceBot_ConverseServer) error {
+func (g *VoiceSession) Voice(debugWriter io.Writer, stream ai_bots.VoiceBot_ConverseServer) error {
 	var session *genai.Session
 	var voiceMessage *ai_bots.AudioRequest
 	var err error
 	fm := g.fm
-
-	if v.DebugDir() != "" {
-		g.outDebug, err = os.OpenFile(v.DebugDir()+g.id+".raw", os.O_WRONLY|os.O_CREATE, 0644)
-		if err != nil {
-			return err
-		}
-		defer g.outDebug.Close()
-	}
 
 	g.log.Debug("starting gemini: " + g.params.String())
 
@@ -362,8 +352,8 @@ func (g *VoiceSession) Voice(v providers.VoiceService, stream ai_bots.VoiceBot_C
 				return err
 			}
 
-			if g.outDebug != nil {
-				g.outDebug.Write(data.Audiodata.AudioBytes)
+			if debugWriter != nil {
+				debugWriter.Write(data.Audiodata.AudioBytes)
 			}
 
 			for {

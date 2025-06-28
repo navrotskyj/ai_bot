@@ -66,7 +66,6 @@ func (c *Client) NewVoiceSession(flowConnection string, pr any) providers.VoiceS
 		cli:            c,
 		flowConnection: flowConnection,
 		params:         params,
-		outDebug:       nil,
 		SessionLog: model.SessionLog{
 			CreatedAt:     time.Now(),
 			StartAt:       nil,

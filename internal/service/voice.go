@@ -10,6 +10,7 @@ import (
 	"github.com/webitel/wlog"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"io"
 	"os"
 	"time"
 )
@@ -85,7 +86,16 @@ func (v *VoiceService) CallVoiceStream(stream ai_bots.VoiceBot_ConverseServer) e
 			v.logSession(voice)
 		}()
 
-		return voice.Voice(v, stream)
+		var outDebug io.WriteCloser
+		if v.DebugDir() != "" {
+			outDebug, err = os.OpenFile(v.DebugDir()+voice.Id()+".raw", os.O_WRONLY|os.O_CREATE, 0644)
+			if err != nil {
+				return err
+			}
+			defer outDebug.Close()
+		}
+
+		return voice.Voice(outDebug, stream)
 
 	default:
 		return status.Errorf(codes.Internal, "unexpected type %T", m)
