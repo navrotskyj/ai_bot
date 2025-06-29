@@ -5,7 +5,8 @@ import (
 	"time"
 )
 
-type JsonLog []any
+type LogItem any
+type Log []LogItem // TODO
 
 type SessionLog struct {
 	Id        int        `json:"id" db:"id"`
@@ -13,14 +14,15 @@ type SessionLog struct {
 	StartAt   *time.Time `json:"start_at" db:"start_at"`
 	StopAt    *time.Time `json:"stop_at" db:"stop_at"`
 
-	CallId        string  `json:"call_id" db:"call_id"`
-	Model         string  `json:"model" db:"model"`
-	DialogId      string  `json:"dialog_id" db:"dialog_id"`
-	ProfileId     int     `json:"profile_id" db:"profile_id"`
-	Transcripts   JsonLog `json:"transcripts" db:"transcripts"`
-	Error         JsonLog `json:"error" db:"error"`
-	FunctionCalls JsonLog `json:"function_calls" db:"function_calls"`
-	FunctionResp  JsonLog `json:"function_resp" db:"function_resp"`
+	CallId        string `json:"call_id" db:"call_id"`
+	Model         string `json:"model" db:"model"`
+	DialogId      string `json:"dialog_id" db:"dialog_id"`
+	ProfileId     int    `json:"profile_id" db:"profile_id"`
+	Transcripts   Log    `json:"transcripts" db:"transcripts"`
+	Error         Log    `json:"error" db:"error"`
+	FunctionCalls Log    `json:"function_calls" db:"function_calls"`
+	FunctionResp  Log    `json:"function_resp" db:"function_resp"`
+	Tokens        LogItem
 }
 
 func (l *SessionLog) Start() {
@@ -36,11 +38,19 @@ func (l *SessionLog) Stop(err error) {
 	}
 }
 
-func (l *JsonLog) Json() *string {
+func (l *Log) Json() *string {
 	if l == nil {
 		return nil
 	}
 	return MarshalString(l)
+}
+
+func (l *Log) Push(r LogItem) {
+	*l = append(*l, r)
+}
+
+func (l *Log) Len() int {
+	return len(*l)
 }
 
 func MarshalString(src any) *string {

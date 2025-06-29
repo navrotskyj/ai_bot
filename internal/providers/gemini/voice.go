@@ -219,6 +219,7 @@ func (g *VoiceSession) readAudio(debugWriter io.Writer, stream providers.Convers
 					g.log.Error("send tool response error", wlog.Err(err))
 					break
 				}
+				g.SessionLog.FunctionResp.Push(r)
 			}
 
 		}
@@ -250,6 +251,7 @@ func (g *VoiceSession) readGemini(stream providers.ConverseStream, session *gena
 		if message.ToolCall != nil {
 			for _, f := range message.ToolCall.FunctionCalls {
 				go g.execFn(flowCtx, f)
+				g.SessionLog.FunctionCalls.Push(f)
 			}
 		}
 
