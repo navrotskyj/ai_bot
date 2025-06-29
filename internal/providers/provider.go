@@ -8,6 +8,13 @@ import (
 	"io"
 )
 
+//go:generate mockery --name ConverseStream --output mocks --outpkg mocks --case underscore
+type ConverseStream interface {
+	Send(*ai_bots.AudioResponse) error
+	Recv() (*ai_bots.AudioRequest, error)
+	Context() context.Context
+}
+
 type Client interface {
 	Id() int
 	NewVoiceSession(
@@ -22,7 +29,7 @@ type VoiceSession interface {
 	Log() *model.SessionLog
 	Voice(
 		debugWriter io.Writer,
-		stream ai_bots.VoiceBot_ConverseServer,
+		stream ConverseStream,
 	) error
 }
 

@@ -57,7 +57,7 @@ func (g *VoiceSession) Log() *model.SessionLog {
 	return &g.SessionLog
 }
 
-func (g *VoiceSession) Voice(debugWriter io.Writer, stream ai_bots.VoiceBot_ConverseServer) error {
+func (g *VoiceSession) Voice(debugWriter io.Writer, stream providers.ConverseStream) error {
 	var session *genai.Session
 	var voiceMessage *ai_bots.AudioRequest
 	var err error
