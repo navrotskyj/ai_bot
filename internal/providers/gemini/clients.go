@@ -4,7 +4,6 @@ import (
 	"context"
 	"github.com/webitel/ai_bots/internal/model"
 	"github.com/webitel/ai_bots/internal/providers"
-	"github.com/webitel/ai_bots/internal/utils"
 	"github.com/webitel/wlog"
 	"google.golang.org/genai"
 	"time"
@@ -63,7 +62,7 @@ func (c *Client) NewVoiceSession(flowConnection string, pr any) providers.VoiceS
 		fm:             p.fm,
 		log:            p.log.With(wlog.String("id", id), wlog.String("model", params.Model)),
 		id:             id,
-		cbQueue:        utils.SliceQueue[*genai.FunctionResponse]{},
+		fnResponseChan: make(chan *genai.FunctionResponse, 10),
 		cli:            c,
 		flowConnection: flowConnection,
 		params:         params,

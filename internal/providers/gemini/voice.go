@@ -9,7 +9,6 @@ import (
 	"github.com/webitel/ai_bots/infra/flow"
 	"github.com/webitel/ai_bots/internal/model"
 	"github.com/webitel/ai_bots/internal/providers"
-	"github.com/webitel/ai_bots/internal/utils"
 	"github.com/webitel/wlog"
 	"google.golang.org/genai"
 	"google.golang.org/protobuf/types/known/structpb"
@@ -43,7 +42,7 @@ type VoiceSession struct {
 	fm             *flow.Manager
 	log            *wlog.Logger
 	id             string
-	cbQueue        utils.SliceQueue[*genai.FunctionResponse]
+	fnResponseChan chan *genai.FunctionResponse
 	cli            *Client
 	flowConnection string
 	params         VoiceParams
@@ -66,6 +65,7 @@ func (g *VoiceSession) Voice(debugWriter io.Writer, stream providers.ConverseStr
 
 	g.SessionLog.Start()
 	defer func() {
+		close(g.fnResponseChan)
 		g.SessionLog.Stop(err)
 	}()
 
@@ -207,19 +207,20 @@ func (g *VoiceSession) readAudio(debugWriter io.Writer, stream providers.Convers
 			}
 
 			for {
-				r, err = g.cbQueue.Dequeue()
-				if err != nil {
-					break
-				}
-				err = session.SendToolResponse(genai.LiveToolResponseInput{
-					FunctionResponses: []*genai.FunctionResponse{r},
-				})
+				select {
+				case r = <-g.fnResponseChan:
+					err = session.SendToolResponse(genai.LiveToolResponseInput{
+						FunctionResponses: []*genai.FunctionResponse{r},
+					})
 
-				if err != nil {
-					g.log.Error("send tool response error", wlog.Err(err))
+					if err != nil {
+						g.log.Error("send tool response error", wlog.Err(err))
+						break
+					}
+					g.SessionLog.FunctionResp.Push(r)
+				default:
 					break
 				}
-				g.SessionLog.FunctionResp.Push(r)
 			}
 
 		}
@@ -421,13 +422,13 @@ func (g *VoiceSession) execFn(flowCtx context.Context, f *genai.FunctionCall) {
 		scheduling = genai.FunctionResponseScheduling(res.Scheduling)
 	}
 
-	g.cbQueue.Enqueue(&genai.FunctionResponse{
+	g.fnResponseChan <- &genai.FunctionResponse{
 		WillContinue: &res.WillContinue,
 		Scheduling:   scheduling,
 		ID:           f.ID,
 		Name:         f.Name,
 		Response:     res.Response.AsMap(),
-	})
+	}
 }
 
 func (g *VoiceSession) timeoutFn(flowCtx context.Context, name string) {
