@@ -6,11 +6,17 @@ import (
 	"github.com/webitel/ai_bots/infra/resolver"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/credentials/insecure"
+	"io"
 	"sync"
 )
 
+type clientConn interface {
+	grpc.ClientConnInterface
+	io.Closer
+}
+
 type Client[T any] struct {
-	conn *grpc.ClientConn
+	conn clientConn
 	Api  T
 }
 

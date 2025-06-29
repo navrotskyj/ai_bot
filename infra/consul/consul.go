@@ -13,8 +13,7 @@ type CheckFunction func() error
 
 type Consul struct {
 	id                string
-	cli               *api.Client
-	agent             *api.Agent
+	agent             Agent
 	stop              chan struct{}
 	check             CheckFunction
 	checkID           string
@@ -55,7 +54,6 @@ func NewConsul(id string, consulAgentAddr string, log *wlog.Logger, check CheckF
 	c := &Consul{
 		id:      id,
 		log:     log,
-		cli:     cli,
 		agent:   cli.Agent(),
 		stop:    make(chan struct{}),
 		check:   check,
@@ -99,6 +97,14 @@ func (c *Consul) RegisterService(config Config) error {
 }
 
 func (c *Consul) startTTLUpdater(interval time.Duration) {
+	// --- FIX STARTS HERE ---
+	// Add a guard clause to prevent panics from a zero or negative interval.
+	if interval <= 0 {
+		c.log.Error(fmt.Sprintf("Invalid TTL interval (%v) for service ID: %s. TTL updater will not start.", interval, c.serviceInstanceId))
+		return
+	}
+	// --- FIX ENDS HERE ---
+
 	defer c.log.Info(fmt.Sprintf("Stopped Consul TTL updater for service ID: %s", c.serviceInstanceId))
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()

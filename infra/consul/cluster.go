@@ -1,3 +1,4 @@
+// /Users/ihor/work/ai_bots/infra/consul/cluster.go
 package consul
 
 import (
@@ -6,12 +7,14 @@ import (
 	"time"
 )
 
-const (
+var (
 	defaultReconnectAttempts = 10               // Кількість спроб перепідключення
 	reconnectDuration        = 5 * time.Second  // Час очікування між спробами перепідключення
 	serviceTTL               = 10 * time.Second // TTL для перевірки здоров'я
 	deregisterTTL            = 2 * serviceTTL   // Час до дерегістрації після критичного стану
 )
+
+var newConsul = NewConsul
 
 type Cluster struct {
 	consulAddr string
@@ -29,7 +32,7 @@ func NewCluster(name string, consulAddr string, log *wlog.Logger) *Cluster {
 }
 
 func (c *Cluster) Start(serviceInstanceID string, host string, port int) error {
-	consulClient, err := NewConsul(
+	consulClient, err := newConsul(
 		serviceInstanceID,
 		c.consulAddr,
 		c.log,

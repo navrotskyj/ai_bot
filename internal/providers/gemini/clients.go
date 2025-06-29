@@ -34,6 +34,7 @@ func (p *Provider) NewClient(ctx context.Context, config model.ProviderCredentia
 		Client:   gm,
 		config:   config,
 	}
+	cli.config.Credentials = nil
 
 	return cli, nil
 }

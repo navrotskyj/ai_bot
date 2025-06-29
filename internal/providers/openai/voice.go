@@ -32,7 +32,7 @@ func (g *VoiceSession) Log() *model.SessionLog {
 	return &g.SessionLog
 }
 
-func Voice(v providers.VoiceService, fm *flow.Manager, stream ai_bots.VoiceBot_ConverseServer, in any) error {
+func Voice(v providers.Provider, fm *flow.Manager, stream ai_bots.VoiceBot_ConverseServer, in any) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 

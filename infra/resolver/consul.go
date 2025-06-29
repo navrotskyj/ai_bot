@@ -38,12 +38,12 @@ func (r *resolvr) Close() {
 	r.cancelFunc()
 }
 
-//go:generate ./bin/moq -out mocks_test.go . servicer
-type servicer interface {
+//go:generate mockery --name Servicer --output mocks --outpkg mocks --case underscore
+type Servicer interface {
 	Service(string, string, bool, *api.QueryOptions) ([]*api.ServiceEntry, *api.QueryMeta, error)
 }
 
-func watchConsulService(ctx context.Context, s servicer, tgt target, out chan<- []serviceMeta) {
+func watchConsulService(ctx context.Context, s Servicer, tgt target, out chan<- []serviceMeta) {
 	res := make(chan []serviceMeta)
 	quit := make(chan struct{})
 	bck := &backoff.Backoff{

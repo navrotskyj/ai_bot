@@ -353,7 +353,10 @@ func (g *VoiceSession) Voice(debugWriter io.Writer, stream ai_bots.VoiceBot_Conv
 			}
 
 			if debugWriter != nil {
-				debugWriter.Write(data.Audiodata.AudioBytes)
+				_, err = debugWriter.Write(data.Audiodata.AudioBytes)
+				if err != nil {
+					return err
+				}
 			}
 
 			for {
@@ -414,22 +417,6 @@ func (g *VoiceSession) execFn(flowCtx context.Context, fm *flow.Manager, session
 		Name:         f.Name,
 		Response:     res.Response.AsMap(),
 	})
-
-	err = session.SendToolResponse(genai.LiveToolResponseInput{
-		FunctionResponses: []*genai.FunctionResponse{
-			{
-				WillContinue: &res.WillContinue,
-				Scheduling:   scheduling,
-				ID:           f.ID,
-				Name:         f.Name,
-				Response:     res.Response.AsMap(),
-			},
-		},
-	})
-
-	if err != nil {
-		g.log.Error(err.Error(), wlog.Err(err))
-	}
 }
 
 func (g *VoiceSession) timeoutFn(flowCtx context.Context, fm *flow.Manager, session *genai.Session, name string) {

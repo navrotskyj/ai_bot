@@ -11,6 +11,8 @@ const (
 	serviceName = "workflow"
 )
 
+var newClient = NewClient[workflow.FlowServiceClient]
+
 type Manager struct {
 	startOnce  sync.Once
 	consulAddr string
@@ -27,6 +29,9 @@ func New(consulAddr string) *Manager {
 }
 
 func (f *Manager) Api() workflow.FlowServiceClient {
+	if f.cli == nil {
+		return nil
+	}
 	return f.cli.Api
 }
 
@@ -39,7 +44,7 @@ func (f *Manager) Start() error {
 	var err error
 
 	f.startOnce.Do(func() {
-		f.cli, err = NewClient(f.consulAddr, serviceName, workflow.NewFlowServiceClient)
+		f.cli, err = newClient(f.consulAddr, serviceName, workflow.NewFlowServiceClient)
 		if err != nil {
 			return
 		}
