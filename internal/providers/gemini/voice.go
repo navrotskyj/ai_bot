@@ -14,6 +14,7 @@ import (
 	"google.golang.org/genai"
 	"google.golang.org/protobuf/types/known/structpb"
 	"io"
+	"strings"
 )
 
 var (
@@ -182,7 +183,7 @@ func (g *VoiceSession) Voice(debugWriter io.Writer, stream providers.ConverseStr
 			}
 
 			if err != nil {
-				if err != io.EOF {
+				if err != io.EOF && !strings.Contains(err.Error(), "use of closed network connection") {
 					g.log.Error("receive message error", wlog.Err(err))
 				}
 				break
@@ -190,7 +191,7 @@ func (g *VoiceSession) Voice(debugWriter io.Writer, stream providers.ConverseStr
 
 			if message.ToolCall != nil {
 				for _, f := range message.ToolCall.FunctionCalls {
-					go g.execFn(flowCtx, fm, session, f)
+					go g.execFn(flowCtx, f)
 				}
 			}
 
@@ -279,7 +280,7 @@ func (g *VoiceSession) Voice(debugWriter io.Writer, stream providers.ConverseStr
 					for _, e := range g.params.Events {
 						if e.Name == "turnComplete" {
 							turnComplete = providers.Schedule(func() {
-								g.timeoutFn(flowCtx, fm, session, e.Name)
+								g.timeoutFn(flowCtx, e.Name)
 							}, e.Timeout)
 						}
 					}
@@ -333,8 +334,9 @@ func (g *VoiceSession) Voice(debugWriter io.Writer, stream providers.ConverseStr
 	for {
 		voiceMessage, err = stream.Recv()
 		if err != nil {
-			g.log.Error("receive message error: ", wlog.Err(err))
-			_ = session.Close()
+			if err != io.EOF {
+				g.log.Error("receive message error: ", wlog.Err(err))
+			}
 			return nil
 		}
 
@@ -378,7 +380,7 @@ func (g *VoiceSession) Voice(debugWriter io.Writer, stream providers.ConverseStr
 	}
 }
 
-func (g *VoiceSession) execFn(flowCtx context.Context, fm *flow.Manager, session *genai.Session, f *genai.FunctionCall) {
+func (g *VoiceSession) execFn(flowCtx context.Context, f *genai.FunctionCall) {
 	g.log.Debug("call function",
 		wlog.String("function", f.Name),
 		wlog.Any("args", f.Args),
@@ -399,7 +401,7 @@ func (g *VoiceSession) execFn(flowCtx context.Context, fm *flow.Manager, session
 		},
 	}
 
-	res, err := fm.Api().VoiceBotExecute(flowCtx, r)
+	res, err := g.fm.Api().VoiceBotExecute(flowCtx, r)
 	if err != nil {
 		g.log.Error(err.Error(), wlog.Err(err))
 		return
@@ -419,7 +421,7 @@ func (g *VoiceSession) execFn(flowCtx context.Context, fm *flow.Manager, session
 	})
 }
 
-func (g *VoiceSession) timeoutFn(flowCtx context.Context, fm *flow.Manager, session *genai.Session, name string) {
+func (g *VoiceSession) timeoutFn(flowCtx context.Context, name string) {
 	g.log.Debug("call timeout function")
 
 	r := &workflow.VoiceBotExecuteRequest{
@@ -431,7 +433,7 @@ func (g *VoiceSession) timeoutFn(flowCtx context.Context, fm *flow.Manager, sess
 		},
 	}
 
-	_, err := fm.Api().VoiceBotExecute(flowCtx, r)
+	_, err := g.fm.Api().VoiceBotExecute(flowCtx, r)
 	if err != nil {
 		g.log.Error(err.Error(), wlog.Err(err))
 		return
