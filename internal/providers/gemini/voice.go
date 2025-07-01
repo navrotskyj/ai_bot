@@ -174,6 +174,7 @@ func (g *VoiceSession) readAudio(debugWriter io.Writer, stream providers.Convers
 	var r *genai.FunctionResponse
 	var err error
 	var voiceMessage *ai_bots.AudioRequest
+	defer g.log.Debug("close readAudio")
 
 	for {
 		voiceMessage, err = stream.Recv()
@@ -206,21 +207,19 @@ func (g *VoiceSession) readAudio(debugWriter io.Writer, stream providers.Convers
 				}
 			}
 
-			for {
-				select {
-				case r = <-g.fnResponseChan:
-					err = session.SendToolResponse(genai.LiveToolResponseInput{
-						FunctionResponses: []*genai.FunctionResponse{r},
-					})
+			select {
+			case r = <-g.fnResponseChan:
+				err = session.SendToolResponse(genai.LiveToolResponseInput{
+					FunctionResponses: []*genai.FunctionResponse{r},
+				})
 
-					if err != nil {
-						g.log.Error("send tool response error", wlog.Err(err))
-						break
-					}
-					g.SessionLog.FunctionResp.Push(r)
-				default:
+				if err != nil {
+					g.log.Error("send tool response error", wlog.Err(err))
 					break
 				}
+				g.SessionLog.FunctionResp.Push(r)
+			default:
+				break
 			}
 
 		}
@@ -231,6 +230,8 @@ func (g *VoiceSession) readGemini(stream providers.ConverseStream, session *gena
 	var message *genai.LiveServerMessage
 	var err error
 	flowCtx := g.fm.WithConnection(stream.Context(), g.flowConnection)
+
+	defer g.log.Debug("close readAudio")
 
 	var turnComplete chan struct{}
 
