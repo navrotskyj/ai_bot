@@ -14,6 +14,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 	"io"
 	"strings"
+	"time"
 )
 
 var (
@@ -39,14 +40,16 @@ func (p *Provider) Name() string {
 }
 
 type VoiceSession struct {
-	fm             *flow.Manager
-	log            *wlog.Logger
-	id             string
-	fnResponseChan chan *genai.FunctionResponse
-	cli            *Client
-	flowConnection string
-	params         VoiceParams
-	SessionLog     model.SessionLog
+	fm               *flow.Manager
+	log              *wlog.Logger
+	id               string
+	fnResponseChan   chan *genai.FunctionResponse
+	cli              *Client
+	flowConnection   string
+	params           VoiceParams
+	SessionLog       model.SessionLog
+	inputTranscript  string
+	outputTranscript string
 }
 
 func (g *VoiceSession) Id() string {
@@ -71,16 +74,16 @@ func (g *VoiceSession) Voice(debugWriter io.Writer, stream providers.ConverseStr
 
 	//var seed int32 = 37
 	request := &genai.LiveConnectConfig{
-		HTTPOptions:        nil,
-		ResponseModalities: []genai.Modality{genai.ModalityAudio},
-		Temperature:        nil,
-		TopP:               nil,
-		TopK:               nil,
-		MaxOutputTokens:    0,
-		Seed:               nil,
-		//OutputAudioTranscription: &genai.AudioTranscriptionConfig{},
-		//InputAudioTranscription: &genai.AudioTranscriptionConfig{},
-		MediaResolution: genai.MediaResolution(g.params.MediaResolution),
+		HTTPOptions:              nil,
+		ResponseModalities:       []genai.Modality{genai.ModalityAudio},
+		Temperature:              nil,
+		TopP:                     nil,
+		TopK:                     nil,
+		MaxOutputTokens:          0,
+		Seed:                     nil,
+		OutputAudioTranscription: &genai.AudioTranscriptionConfig{},
+		InputAudioTranscription:  &genai.AudioTranscriptionConfig{},
+		MediaResolution:          genai.MediaResolution(g.params.MediaResolution),
 		SpeechConfig: &genai.SpeechConfig{
 			VoiceConfig:             nil,
 			MultiSpeakerVoiceConfig: nil,
@@ -331,6 +334,20 @@ func (g *VoiceSession) readGemini(stream providers.ConverseStream, session *gena
 
 			if message.ServerContent.GenerationComplete {
 				fmt.Println("SERVER CONTENT STATUS: Model has finished generating all content for this turn.")
+				if g.outputTranscript != "" {
+					g.SessionLog.OutputTranscript.Push(map[string]any{
+						"time": time.Now(),
+						"text": g.outputTranscript,
+					})
+					g.outputTranscript = ""
+				}
+				if g.inputTranscript != "" { // TODO
+					g.SessionLog.InputTranscript.Push(map[string]any{
+						"time": time.Now(),
+						"text": g.inputTranscript,
+					})
+					g.inputTranscript = ""
+				}
 				// Дія: Це означає, що модель завершила генерацію всіх частин своєї відповіді.
 				// Вам не потрібно більше очікувати текстових або аудіо-блобів для поточного "висловлювання".
 				// Якщо ви буферуєте аудіо, це сигнал, що можна почати відтворення всього згенерованого.
@@ -359,19 +376,17 @@ func (g *VoiceSession) readGemini(stream providers.ConverseStream, session *gena
 			// 3. Обробка транскрипції входу/виходу
 			if message.ServerContent.InputTranscription != nil {
 				// Це транскрипція мови, яку розпізнала модель з вхідного аудіо.
-				// Це дублює (або доповнює) msg.SpeechRecognitionResult.
-				fmt.Printf("Input Transcription: \"%s\" (IsFinal: %t)\n",
-					message.ServerContent.InputTranscription.Text,
-					message.ServerContent.InputTranscription.Finished)
+				g.inputTranscript += message.ServerContent.InputTranscription.Text
 				// Дія: Використовуйте для відображення оператору або для внутрішнього логування.
 			}
 
 			if message.ServerContent.OutputTranscription != nil {
 				// Це транскрипція аудіо, згенерованого моделлю (якщо ви отримуєте Native Audio Output).
 				// Це дозволяє перевірити, що модель "сказала" у випадку аудіо виходу.
-				fmt.Printf("Output Transcription: \"%s\" (IsFinal: %t)\n",
-					message.ServerContent.OutputTranscription.Text,
-					message.ServerContent.OutputTranscription.Finished)
+				g.outputTranscript += message.ServerContent.OutputTranscription.Text
+				//fmt.Printf("Output Transcription: \"%s\" (IsFinal: %t)\n",
+				//	message.ServerContent.OutputTranscription.Text,
+				//	message.ServerContent.OutputTranscription.Finished)
 				// Дія: Корисно для логування, аналізу діалогів та налагодження.
 			}
 
