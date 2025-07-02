@@ -2,11 +2,10 @@ package gemini
 
 import (
 	"context"
-	"fmt"
-	"github.com/webitel/ai_bots/internal/model"
-	"github.com/webitel/wlog"
 	"google.golang.org/genai"
 )
+
+const embedModel = "text-embedding-004"
 
 func (c *Client) EmbedContent(ctx context.Context, text []string) ([][]float32, error) {
 	vectors := make([][]float32, 0, len(text))
@@ -21,7 +20,7 @@ func (c *Client) EmbedContent(ctx context.Context, text []string) ([][]float32, 
 		})
 	}
 
-	res, err := c.Client.Models.EmbedContent(ctx, "text-embedding-004", contents, &genai.EmbedContentConfig{
+	res, err := c.Client.Models.EmbedContent(ctx, embedModel, contents, &genai.EmbedContentConfig{
 		HTTPOptions:          nil,
 		TaskType:             "",
 		Title:                "",
@@ -43,30 +42,4 @@ func (c *Client) EmbedContent(ctx context.Context, text []string) ([][]float32, 
 	}
 
 	return vectors, nil
-}
-
-func init1() {
-	p := New(nil, wlog.GlobalLogger())
-	ctx := context.Background()
-	cli, err := p.NewClient(ctx, model.ProviderCredentials{
-		Id:           0,
-		Name:         "",
-		DomainId:     0,
-		Description:  nil,
-		ProviderName: "",
-		Credentials:  []byte(`{"APIKey":"AIzaSyC59gb6tlqr0EJXg4_hPTjgFGhGDHejFgA"}`),
-	})
-	if err != nil {
-		panic(err)
-	}
-
-	c, _ := cli.(*Client)
-	vec, err := c.EmbedContent(ctx, []string{
-		"Hello",
-		"привіт, мене звати ігор",
-	})
-	if err != nil {
-		panic(err.Error())
-	}
-	fmt.Println(vec)
 }

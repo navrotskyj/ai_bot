@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"github.com/pkg/errors"
 	"github.com/webitel/ai_bots/internal/model"
 	"github.com/webitel/wlog"
 )
@@ -57,6 +58,10 @@ func (s *EmbeddingService) Search(ctx context.Context, domainId, profileId int, 
 	if err != nil {
 		return nil, err
 	}
+	if len(vec) == 0 {
+		return nil, errors.New("empty embedding")
+	}
+
 	q.Embedding = vec[0]
 
 	return s.embeddingStore.Search(ctx, domainId, profileId, q)
