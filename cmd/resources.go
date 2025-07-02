@@ -17,6 +17,7 @@ import (
 
 type handlers struct {
 	voice *handler.Voice
+	embed *handler.Embedding
 }
 
 type resources struct {

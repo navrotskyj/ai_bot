@@ -1,0 +1,63 @@
+package service
+
+import (
+	"context"
+	"github.com/webitel/ai_bots/internal/model"
+	"github.com/webitel/wlog"
+)
+
+type EmbeddingStore interface {
+	Create(ctx context.Context, domainId, profileId int, embed []*model.Embed) error
+	Search(ctx context.Context, domainId, profileId int, q *model.SearchEmbed) (*model.Embed, error)
+}
+
+type EmbeddingService struct {
+	ctx            context.Context
+	log            *wlog.Logger
+	embeddingStore EmbeddingStore
+	cs             *ClientService
+}
+
+func NewEmbedding(ctx context.Context, log *wlog.Logger, es EmbeddingStore, cs *ClientService) *EmbeddingService {
+	return &EmbeddingService{
+		ctx:            ctx,
+		log:            log,
+		embeddingStore: es,
+		cs:             cs,
+	}
+}
+
+func (s *EmbeddingService) Create(ctx context.Context, domainId, profileId int, embed []*model.Embed) error {
+	p, err := s.cs.Get(ctx, profileId, domainId)
+	if err != nil {
+		return err
+	}
+	content := make([]string, 0, len(embed))
+	for _, e := range embed {
+		content = append(content, e.Content)
+	}
+
+	vec, err := p.EmbedContent(ctx, content)
+	if err != nil {
+		return err
+	}
+	for i, e := range embed {
+		e.Embedding = vec[i]
+	}
+
+	return s.embeddingStore.Create(ctx, domainId, profileId, embed)
+}
+
+func (s *EmbeddingService) Search(ctx context.Context, domainId, profileId int, q *model.SearchEmbed) (*model.Embed, error) {
+	p, err := s.cs.Get(ctx, profileId, domainId)
+	if err != nil {
+		return nil, err
+	}
+	vec, err := p.EmbedContent(ctx, []string{q.Q})
+	if err != nil {
+		return nil, err
+	}
+	q.Embedding = vec[0]
+
+	return s.embeddingStore.Search(ctx, domainId, profileId, q)
+}

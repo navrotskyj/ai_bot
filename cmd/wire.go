@@ -23,17 +23,22 @@ func provideProviderList(gemini *gemini.Provider /*, openai *openai.Provider */)
 }
 
 var wireAppHandlersSet = wire.NewSet(
+	store.NewProviderCredentialsStore,
+	store.NewSessionLogStore,
+	store.NewClientStore,
+	store.NewEmbeddingStore,
+
 	gemini.New,
 	wire.Bind(new(providers.Provider), new(*gemini.Provider)),
 	provideProviderList,
 	providers.NewProviderManager,
 
-	store.NewProviderCredentialsStore,
-	store.NewSessionLogStore,
-	store.NewClientStore,
+	service.NewEmbedding, wire.Bind(new(service.EmbeddingStore), new(*store.EmbeddingStore)),
 	service.NewSessionLog, wire.Bind(new(service.SessionLogStore), new(*store.SessionLogStore)),
 	service.NewClient, wire.Bind(new(service.ProviderCredentialsStore), new(*store.ProviderCredentials)), wire.Bind(new(service.ClientStore), new(*store.ClientStore)),
 	service.NewVoice,
+
+	handler.NewEmbedding, wire.Bind(new(handler.EmbeddingService), new(*service.EmbeddingService)),
 	handler.NewVoice, wire.Bind(new(handler.VoiceService), new(*service.VoiceService)),
 )
 
@@ -47,7 +52,7 @@ func initAppResources(context.Context, *config.Config) (*resources, func(), erro
 func initAppHandlers(context.Context, *resources) (*handlers, error) {
 	wire.Build(wireAppHandlersSet,
 		wire.FieldsOf(new(*resources), "log", "store", "flow", "grpcSrv", "dataEncrypter"),
-		wire.Struct(new(handlers), "voice"),
+		wire.Struct(new(handlers), "voice", "embed"),
 	)
 
 	return &handlers{}, nil

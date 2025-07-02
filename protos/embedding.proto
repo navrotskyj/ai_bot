@@ -1,0 +1,43 @@
+syntax = "proto3";
+package ai_bots;
+option go_package = "github.com/webitel/protos/ai_bots;ai_bots";
+
+service EmbeddingService {
+  rpc CreateEmbedding(CreateEmbeddingRequest) returns (CreateEmbeddingResponse) {}
+  rpc GetEmbed(GetEmbedRequest) returns (Embed) {}
+}
+
+message GetEmbedRequest {
+  int64 domain_id = 1;
+  int64 profile_id = 2;
+  string query = 3;
+  /*
+  threshold немає універсального "правильного" значення.
+  Його потрібно підбирати експериментально для ваших даних.
+  1.Почніть з припущення:•Для Cosine Distance (<=>) хороша відправна точка — 0.2 або 0.3.•Для L2 Distance (<->) можна почати з 0.5 або 0.6.
+  2.Проведіть експерименти:•Зробіть запит з текстом, який точно є у вашій базі (наприклад, "які у вас тарифи?").
+  Подивіться на відстань, яку він повертає (наприклад, 0.08).
+  •Зробіть запит з текстом, який точно не має відношення до ваших даних (наприклад, "рецепт борщу").
+  Подивіться на відстань (наприклад, 0.75).•Ваш поріг має бути десь посередині — достатньо великим,
+  щоб пропускати релевантні результати, і достатньо малим, щоб відсікати нерелевантні.
+   */
+  float threshold = 4;
+}
+
+message Embed {
+  int64 id = 1;
+  int32 profile_id = 2;
+  string content = 3;
+  repeated float embedding = 4;
+  bytes metadata = 5;
+}
+
+message CreateEmbeddingRequest {
+  int64 domain_id = 1;
+  int64 profile_id = 2;
+  repeated Embed embed = 3;
+}
+
+message CreateEmbeddingResponse {
+
+}

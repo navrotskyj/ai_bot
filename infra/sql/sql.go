@@ -47,4 +47,5 @@ type Store interface {
 	Get(ctx context.Context, out any, query string, args pgx.NamedArgs) error
 	Exec(ctx context.Context, sql string, args pgx.NamedArgs) error
 	Close() error
+	Begin(ctx context.Context) (pgx.Tx, error)
 }

@@ -5,6 +5,7 @@ import (
 	"github.com/georgysavva/scany/v2/pgxscan"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
+	pgxvec "github.com/pgvector/pgvector-go/pgx"
 	"github.com/webitel/ai_bots/infra/sql"
 	"github.com/webitel/wlog"
 )
@@ -20,7 +21,16 @@ type rows struct {
 }
 
 func New(ctx context.Context, dsn string, log *wlog.Logger) (sql.Store, error) {
-	pool, err := pgxpool.New(ctx, dsn)
+	dbCfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return nil, err
+	}
+
+	dbCfg.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
+		return pgxvec.RegisterTypes(ctx, conn)
+	}
+
+	pool, err := pgxpool.NewWithConfig(ctx, dbCfg)
 	if err != nil {
 		return nil, err
 	}
@@ -60,6 +70,10 @@ func (db *DB) Exec(ctx context.Context, sql string, args pgx.NamedArgs) error {
 	}
 
 	return nil
+}
+
+func (db *DB) Begin(ctx context.Context) (pgx.Tx, error) {
+	return db.pool.Begin(ctx)
 }
 
 func (db *DB) Close() error {
