@@ -4,10 +4,10 @@ option go_package = "github.com/webitel/protos/ai_bots;ai_bots";
 
 service EmbeddingService {
   rpc CreateEmbedding(CreateEmbeddingRequest) returns (CreateEmbeddingResponse) {}
-  rpc GetEmbed(GetEmbedRequest) returns (Embed) {}
+  rpc GetContent(GetContentRequest) returns (GetContentResponse) {}
 }
 
-message GetEmbedRequest {
+message GetContentRequest {
   int64 domain_id = 1;
   int64 profile_id = 2;
   string query = 3;
@@ -23,6 +23,14 @@ message GetEmbedRequest {
    */
   float threshold = 5;
   int32 limit = 6;
+  bool split = 7;
+}
+
+message GetContentResponse {
+  string context = 1;
+  float distance = 2;
+  repeated int64 ids = 3;
+  map<string,string> metadata = 4;
 }
 
 message Embed {

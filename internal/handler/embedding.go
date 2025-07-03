@@ -10,7 +10,7 @@ import (
 
 type EmbeddingService interface {
 	Create(ctx context.Context, domainId, profileId int, embed []*model.Embed) error
-	Search(ctx context.Context, domainId, profileId int, q *model.SearchEmbed) (*model.Embed, error)
+	Content(ctx context.Context, domainId, profileId int, q *model.SearchEmbed) (*model.EmbedContext, error)
 }
 
 type Embedding struct {
@@ -48,23 +48,28 @@ func (e *Embedding) CreateEmbedding(ctx context.Context, req *ai_bots.CreateEmbe
 	return &ai_bots.CreateEmbeddingResponse{}, nil
 }
 
-func (e *Embedding) GetEmbed(ctx context.Context, req *ai_bots.GetEmbedRequest) (*ai_bots.Embed, error) {
+func (e *Embedding) GetContent(ctx context.Context, req *ai_bots.GetContentRequest) (*ai_bots.GetContentResponse, error) {
 	s := model.SearchEmbed{
 		Q:         req.Query,
 		Threshold: req.Threshold,
 		Embedding: nil,
+		Limit:     int(req.Limit),
 	}
 
-	embed, err := e.svc.Search(ctx, int(req.DomainId), int(req.ProfileId), &s)
+	embedCtx, err := e.svc.Content(ctx, int(req.DomainId), int(req.ProfileId), &s)
 	if err != nil {
 		return nil, err
 	}
 
-	return &ai_bots.Embed{
-		Id:        embed.Id,
-		ProfileId: int32(embed.ProfileId),
-		Content:   embed.Content,
-		//Embedding: embed.Embedding,
-		Metadata: embed.Metadata,
+	ids := make([]int64, 0, len(embedCtx.Ids))
+	for _, v := range embedCtx.Ids {
+		ids = append(ids, int64(v))
+	}
+
+	return &ai_bots.GetContentResponse{
+		Context:  embedCtx.Content,
+		Distance: embedCtx.Distance,
+		Ids:      ids,
+		Metadata: nil,
 	}, nil
 }

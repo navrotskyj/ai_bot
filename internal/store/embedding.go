@@ -72,31 +72,38 @@ _error:
 	return err
 }
 
-func (s *EmbeddingStore) Search(ctx context.Context, domainId, profileId int, q *model.SearchEmbed) (*model.Embed, error) {
-	var embed model.Embed
-	err := s.db.Get(ctx, &embed, `SELECT
+func (s *EmbeddingStore) Search(ctx context.Context, domainId, profileId int, q *model.SearchEmbed) ([]*model.Embed, error) {
+	limit := q.Limit
+	if limit <= 0 {
+		limit = 1
+	}
+
+	var embed []*model.Embed
+	err := s.db.Select(ctx, &embed, `SELECT
     id,
     profile_id,
     embedding,
     content,
-    metadata
+    metadata,
+    embedding <=> @vec as "distance"
 FROM
     ai_bridge.documents
 WHERE domain_id = @domain_id
     and profile_id = @profile_id
 	and (embedding <=> @vec) < @threshold 
 ORDER BY
-    embedding <-> @vec
-LIMIT 1`, map[string]any{
+    embedding <=> @vec 
+LIMIT @limit`, map[string]any{
 		"domain_id":  domainId,
 		"profile_id": profileId,
 		"threshold":  q.Threshold,
 		"vec":        pgvector.NewVector(q.Embedding),
+		"limit":      limit,
 	})
 
 	if err != nil {
 		return nil, err
 	}
 
-	return &embed, nil
+	return embed, nil
 }

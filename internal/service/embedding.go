@@ -9,7 +9,7 @@ import (
 
 type EmbeddingStore interface {
 	Create(ctx context.Context, domainId, profileId int, embed []*model.Embed) error
-	Search(ctx context.Context, domainId, profileId int, q *model.SearchEmbed) (*model.Embed, error)
+	Search(ctx context.Context, domainId, profileId int, q *model.SearchEmbed) ([]*model.Embed, error)
 }
 
 type EmbeddingService struct {
@@ -49,7 +49,7 @@ func (s *EmbeddingService) Create(ctx context.Context, domainId, profileId int, 
 	return s.embeddingStore.Create(ctx, domainId, profileId, embed)
 }
 
-func (s *EmbeddingService) Search(ctx context.Context, domainId, profileId int, q *model.SearchEmbed) (*model.Embed, error) {
+func (s *EmbeddingService) Content(ctx context.Context, domainId, profileId int, q *model.SearchEmbed) (*model.EmbedContext, error) {
 	p, err := s.cs.Get(ctx, profileId, domainId)
 	if err != nil {
 		return nil, err
@@ -64,5 +64,10 @@ func (s *EmbeddingService) Search(ctx context.Context, domainId, profileId int, 
 
 	q.Embedding = vec[0]
 
-	return s.embeddingStore.Search(ctx, domainId, profileId, q)
+	list, err := s.embeddingStore.Search(ctx, domainId, profileId, q)
+	if err != nil {
+		return nil, err
+	}
+
+	return model.SplitEmbed(list), nil
 }
