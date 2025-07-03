@@ -32,15 +32,15 @@ func NewClientStore(log *wlog.Logger) *ClientStore {
 func (s *ClientStore) Get(id int) (providers.Client, error) {
 	cli, ok := s.clients.Get(id)
 	if ok {
-		s.log.Debug("client cache hit", wlog.Int("clientId", id))
+		s.log.Debug("client cache hit", wlog.Int("client_id", id))
 		return cli, nil
 	}
-	s.log.Debug("client cache miss", wlog.Int("clientId", id))
+	s.log.Debug("client cache miss", wlog.Int("client_id", id))
 	return nil, ErrClientNotFound
 }
 
 func (s *ClientStore) Add(id int, client providers.Client) error {
-	s.log.Debug("adding new client to cache", wlog.Int("clientId", id))
+	s.log.Debug("adding new client to cache", wlog.Int("client_id", id))
 	s.clients.Add(id, client)
 	return nil
 }

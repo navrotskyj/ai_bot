@@ -234,7 +234,7 @@ func (g *VoiceSession) readGemini(stream providers.ConverseStream, session *gena
 	var err error
 	flowCtx := g.fm.WithConnection(stream.Context(), g.flowConnection)
 
-	defer g.log.Debug("close readAudio")
+	defer g.log.Debug("close readGemini")
 
 	var turnComplete chan struct{}
 

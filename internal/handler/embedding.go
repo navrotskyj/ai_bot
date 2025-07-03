@@ -67,7 +67,7 @@ func (e *Embedding) GetContent(ctx context.Context, req *ai_bots.GetContentReque
 	}
 
 	return &ai_bots.GetContentResponse{
-		Context:  embedCtx.Content,
+		Content:  embedCtx.Content,
 		Distance: embedCtx.Distance,
 		Ids:      ids,
 		Metadata: nil,

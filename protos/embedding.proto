@@ -27,7 +27,7 @@ message GetContentRequest {
 }
 
 message GetContentResponse {
-  string context = 1;
+  string content = 1;
   float distance = 2;
   repeated int64 ids = 3;
   map<string,string> metadata = 4;
