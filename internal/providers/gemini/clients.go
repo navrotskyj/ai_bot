@@ -62,7 +62,7 @@ func (c *Client) NewVoiceSession(flowConnection string, pr any) providers.VoiceS
 		fm:             p.fm,
 		log:            p.log.With(wlog.String("id", id), wlog.String("model", params.Model)),
 		id:             id,
-		fnResponseChan: make(chan *genai.FunctionResponse, 10),
+		responseChan:   make(chan any, 10),
 		cli:            c,
 		flowConnection: flowConnection,
 		params:         params,

@@ -43,7 +43,7 @@ type VoiceSession struct {
 	fm               *flow.Manager
 	log              *wlog.Logger
 	id               string
-	fnResponseChan   chan *genai.FunctionResponse
+	responseChan     chan any
 	cli              *Client
 	flowConnection   string
 	params           VoiceParams
@@ -68,7 +68,7 @@ func (g *VoiceSession) Voice(debugWriter io.Writer, stream providers.ConverseStr
 
 	g.SessionLog.Start()
 	defer func() {
-		close(g.fnResponseChan)
+		close(g.responseChan)
 		g.SessionLog.Stop(err)
 	}()
 
@@ -174,7 +174,6 @@ func (g *VoiceSession) Voice(debugWriter io.Writer, stream providers.ConverseStr
 }
 
 func (g *VoiceSession) readAudio(debugWriter io.Writer, stream providers.ConverseStream, session *genai.Session) error {
-	var r *genai.FunctionResponse
 	var err error
 	var voiceMessage *ai_bots.AudioRequest
 	defer g.log.Debug("close readAudio")
@@ -210,22 +209,36 @@ func (g *VoiceSession) readAudio(debugWriter io.Writer, stream providers.Convers
 				}
 			}
 
-			select {
-			case r = <-g.fnResponseChan:
-				err = session.SendToolResponse(genai.LiveToolResponseInput{
-					FunctionResponses: []*genai.FunctionResponse{r},
-				})
+			g.checkResponseFlowAndSend(session)
+		}
+	}
+}
 
-				if err != nil {
-					g.log.Error("send tool response error", wlog.Err(err))
-					break
-				}
-				g.SessionLog.FunctionResp.Push(r)
-			default:
+func (g *VoiceSession) checkResponseFlowAndSend(session *genai.Session) {
+	select {
+	case r := <-g.responseChan:
+		switch resp := r.(type) {
+		case *genai.FunctionResponse:
+			err := session.SendToolResponse(genai.LiveToolResponseInput{
+				FunctionResponses: []*genai.FunctionResponse{resp},
+			})
+
+			if err != nil {
+				g.log.Error("send tool response error", wlog.Err(err))
 				break
 			}
+			g.SessionLog.FunctionResp.Push(resp)
 
+		case genai.LiveRealtimeInput:
+			err := session.SendRealtimeInput(resp)
+			if err != nil {
+				g.log.Error("send live realtime input error", wlog.Err(err))
+				break
+			}
 		}
+
+	default:
+		break
 	}
 }
 
@@ -438,7 +451,7 @@ func (g *VoiceSession) execFn(flowCtx context.Context, f *genai.FunctionCall) {
 		scheduling = genai.FunctionResponseScheduling(res.Scheduling)
 	}
 
-	g.fnResponseChan <- &genai.FunctionResponse{
+	g.responseChan <- &genai.FunctionResponse{
 		WillContinue: &res.WillContinue,
 		Scheduling:   scheduling,
 		ID:           f.ID,
@@ -459,10 +472,18 @@ func (g *VoiceSession) timeoutFn(flowCtx context.Context, name string) {
 		},
 	}
 
-	_, err := g.fm.Api().VoiceBotExecute(flowCtx, r)
+	res, err := g.fm.Api().VoiceBotExecute(flowCtx, r)
 	if err != nil {
 		g.log.Error(err.Error(), wlog.Err(err))
 		return
+	}
+
+	mres := res.Response.AsMap()
+	if v, ok := mres["output"]; ok {
+		g.responseChan <- genai.LiveRealtimeInput{
+			AudioStreamEnd: false,
+			Text:           fmt.Sprintf("%v", v),
+		}
 	}
 
 	return
