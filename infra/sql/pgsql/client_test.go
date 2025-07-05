@@ -35,7 +35,7 @@ func TestMain(m *testing.M) {
 
 	// 1. Створюємо контейнер PostgreSQL
 	pgContainer, err := postgres.RunContainer(ctx,
-		testcontainers.WithImage("docker.io/postgres:16-alpine"),
+		testcontainers.WithImage("docker.io/pgvector/pgvector:pg16"),
 		postgres.WithDatabase("test-db"),
 		postgres.WithUsername("user"),
 		postgres.WithPassword("password"),
@@ -47,6 +47,12 @@ func TestMain(m *testing.M) {
 	)
 	if err != nil {
 		fmt.Printf("Could not start postgres container: %s", err)
+		os.Exit(1)
+	}
+
+	_, _, err = pgContainer.Exec(ctx, []string{"psql", "test-db", "-U", "user", "-c", "CREATE EXTENSION IF NOT EXISTS vector;"})
+	if err != nil {
+		fmt.Printf("Could not set vector: %s", err)
 		os.Exit(1)
 	}
 
