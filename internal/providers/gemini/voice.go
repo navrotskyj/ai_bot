@@ -39,6 +39,30 @@ func (p *Provider) Name() string {
 	return Name
 }
 
+type Transcript struct {
+	val  string
+	name string
+	time time.Time
+}
+
+func (t *Transcript) Reset() map[string]any {
+	log := map[string]any{
+		"time": t.time,
+		"text": t.val,
+		"name": t.name,
+	}
+
+	t.val = ""
+	t.time = time.Now()
+
+	return log
+}
+
+func (t *Transcript) Live(v string) {
+	t.val += v
+	t.time = time.Now()
+}
+
 type VoiceSession struct {
 	fm               *flow.Manager
 	log              *wlog.Logger
@@ -48,8 +72,8 @@ type VoiceSession struct {
 	flowConnection   string
 	params           VoiceParams
 	SessionLog       model.SessionLog
-	inputTranscript  string
-	outputTranscript string
+	inputTranscript  Transcript
+	outputTranscript Transcript
 }
 
 func (g *VoiceSession) Id() string {
@@ -282,7 +306,7 @@ func (g *VoiceSession) readGemini(stream providers.ConverseStream, session *gena
 
 		// Optional. Usage metadata about model response(s).
 		if message.UsageMetadata != nil {
-			//fmt.Println("UsageMetadata: ", message.UsageMetadata)
+			fmt.Println("UsageMetadata: ", message.UsageMetadata)
 		}
 
 		// Optional. Update of the session resumption state.
@@ -347,20 +371,30 @@ func (g *VoiceSession) readGemini(stream providers.ConverseStream, session *gena
 
 			if message.ServerContent.GenerationComplete {
 				fmt.Println("SERVER CONTENT STATUS: Model has finished generating all content for this turn.")
-				if g.outputTranscript != "" {
-					g.SessionLog.OutputTranscript.Push(map[string]any{
-						"time": time.Now(),
-						"text": g.outputTranscript,
-					})
-					g.outputTranscript = ""
+				var first, second *Transcript
+				// Використовуємо time.Before для чистого порівняння
+				if g.inputTranscript.time.Before(g.outputTranscript.time) {
+					first = &g.inputTranscript
+					second = &g.outputTranscript
+				} else {
+					first = &g.outputTranscript
+					second = &g.inputTranscript
 				}
-				if g.inputTranscript != "" { // TODO
-					g.SessionLog.InputTranscript.Push(map[string]any{
-						"time": time.Now(),
-						"text": g.inputTranscript,
-					})
-					g.inputTranscript = ""
+
+				// Тепер логіка додавання не дублюється.
+				if first.val != "" {
+					g.SessionLog.Transcripts.Push(first.Reset())
 				}
+				if second.val != "" {
+					g.SessionLog.Transcripts.Push(second.Reset())
+				}
+
+				//if g.outputTranscript.val != "" {
+				//	g.SessionLog.OutputTranscript.Push(g.outputTranscript.Reset())
+				//}
+				//if g.inputTranscript.val != "" { // TODO
+				//	g.SessionLog.InputTranscript.Push(g.inputTranscript.Reset())
+				//}
 				// Дія: Це означає, що модель завершила генерацію всіх частин своєї відповіді.
 				// Вам не потрібно більше очікувати текстових або аудіо-блобів для поточного "висловлювання".
 				// Якщо ви буферуєте аудіо, це сигнал, що можна почати відтворення всього згенерованого.
@@ -389,14 +423,19 @@ func (g *VoiceSession) readGemini(stream providers.ConverseStream, session *gena
 			// 3. Обробка транскрипції входу/виходу
 			if message.ServerContent.InputTranscription != nil {
 				// Це транскрипція мови, яку розпізнала модель з вхідного аудіо.
-				g.inputTranscript += message.ServerContent.InputTranscription.Text
+				//fmt.Printf("InputTranscription: %+v\n", message.ServerContent.InputTranscription)
+				g.inputTranscript.Live(message.ServerContent.InputTranscription.Text)
+				//g.inputTranscript += message.ServerContent.InputTranscription.Text
 				// Дія: Використовуйте для відображення оператору або для внутрішнього логування.
 			}
 
 			if message.ServerContent.OutputTranscription != nil {
+				//fmt.Printf("OutputTranscription: %+v\n", message.ServerContent.OutputTranscription)
 				// Це транскрипція аудіо, згенерованого моделлю (якщо ви отримуєте Native Audio Output).
 				// Це дозволяє перевірити, що модель "сказала" у випадку аудіо виходу.
-				g.outputTranscript += message.ServerContent.OutputTranscription.Text
+				g.outputTranscript.Live(message.ServerContent.OutputTranscription.Text)
+
+				//g.outputTranscript += message.ServerContent.OutputTranscription.Text
 				//fmt.Printf("Output Transcription: \"%s\" (IsFinal: %t)\n",
 				//	message.ServerContent.OutputTranscription.Text,
 				//	message.ServerContent.OutputTranscription.Finished)

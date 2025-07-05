@@ -42,7 +42,7 @@ func NewVoice(ctx context.Context, log *wlog.Logger, f *flow.Manager, cs *Client
 	}
 }
 
-func (v *VoiceService) Prepare(ctx context.Context, flowConnection string, profileId, domainId int, params any) (string, error) {
+func (v *VoiceService) Prepare(ctx context.Context, callId, flowConnection string, profileId, domainId int, params any) (string, error) {
 
 	cli, err := v.cs.Get(ctx, profileId, domainId)
 	if err != nil {
@@ -54,7 +54,7 @@ func (v *VoiceService) Prepare(ctx context.Context, flowConnection string, profi
 		return "", status.Error(codes.InvalidArgument, "client is not gemini")
 	}
 
-	g := cli.NewVoiceSession(flowConnection, params)
+	g := cli.NewVoiceSession(callId, flowConnection, params)
 
 	v.voiceSession.Add(g.Id(), g)
 

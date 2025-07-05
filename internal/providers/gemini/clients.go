@@ -50,7 +50,7 @@ func (c *Client) Name() string {
 	return c.provider.Name()
 }
 
-func (c *Client) NewVoiceSession(flowConnection string, pr any) providers.VoiceSession {
+func (c *Client) NewVoiceSession(callId, flowConnection string, pr any) providers.VoiceSession {
 	params := pr.(VoiceParams)
 	p := c.provider
 
@@ -66,11 +66,17 @@ func (c *Client) NewVoiceSession(flowConnection string, pr any) providers.VoiceS
 		cli:            c,
 		flowConnection: flowConnection,
 		params:         params,
+		inputTranscript: Transcript{
+			name: "user",
+		},
+		outputTranscript: Transcript{
+			name: "model",
+		},
 		SessionLog: model.SessionLog{
 			CreatedAt:     time.Now(),
 			StartAt:       nil,
 			StopAt:        nil,
-			CallId:        "",
+			CallId:        callId,
 			Model:         params.Model,
 			DialogId:      id,
 			ProfileId:     c.Id(),

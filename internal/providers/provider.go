@@ -18,6 +18,7 @@ type ConverseStream interface {
 type Client interface {
 	Id() int
 	NewVoiceSession(
+		callId string,
 		flowConnection string,
 		params any,
 	) VoiceSession
