@@ -57,10 +57,12 @@ func (c *Client) NewVoiceSession(callId, flowConnection string, pr any) provider
 	if params.Model == "" {
 		params.Model = defaultGeminiModel
 	}
+
 	id := model.NewId()
+	log := p.log.With(wlog.String("id", id), wlog.String("model", params.Model))
 	g := &VoiceSession{
 		fm:             p.fm,
-		log:            p.log.With(wlog.String("id", id), wlog.String("model", params.Model)),
+		log:            log,
 		id:             id,
 		responseChan:   make(chan any, 10),
 		cli:            c,
@@ -68,9 +70,11 @@ func (c *Client) NewVoiceSession(callId, flowConnection string, pr any) provider
 		params:         params,
 		inputTranscript: Transcript{
 			name: "user",
+			log:  log.With(wlog.String("role", "user")),
 		},
 		outputTranscript: Transcript{
 			name: "model",
+			log:  log.With(wlog.String("role", "model")),
 		},
 		SessionLog: model.SessionLog{
 			CreatedAt:     time.Now(),

@@ -45,6 +45,7 @@ message CreateEmbeddingRequest {
   int64 domain_id = 1;
   int64 profile_id = 2;
   repeated Embed embed = 3;
+  string type = 4;
 }
 
 message CreateEmbeddingResponse {

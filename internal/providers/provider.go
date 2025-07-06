@@ -23,7 +23,7 @@ type Client interface {
 		params any,
 	) VoiceSession
 	Name() string
-	EmbedContent(ctx context.Context, text []string) ([][]float32, error)
+	EmbedContent(ctx context.Context, typeName string, text []string) ([][]float32, error)
 }
 
 type VoiceSession interface {

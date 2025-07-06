@@ -44,7 +44,73 @@
 *   **DI контейнер:** Google Wire
 *   **Тестування:** Testify, Mockery
 
+## 🚀 Getting Started
+
 ### Вимоги
 
 *   Go (версія 1.21+)
 *   Docker
+*   [Buf CLI](https://buf.build/docs/installation)
+
+### Запуск з Docker
+
+1.  **Склонуйте репозиторій:**
+
+    ```bash
+    git clone https://github.com/your-username/ai_bots.git
+    cd ai_bots
+    ```
+
+2.  **Створіть файл `.env`** з необхідними конфігураціями (див. розділ [Configuration](#-configuration)).
+
+3.  **Зберіть та запустіть Docker контейнер:**
+
+    ```bash
+    docker build -t ai_bots_service .
+    docker run -p 50011:50011 --env-file .env ai_bots_service
+    ```
+
+Сервіс буде доступний за адресою `localhost:50011`.
+
+## ⚙️ Configuration
+
+Сервіс конфігурується за допомогою змінних середовища.
+
+| Змінна                | Тип    | Опис                                                                 | Приклад                               |
+| --------------------- | ------ | -------------------------------------------------------------------- | ------------------------------------- |
+| `SERVICE_ID`          | string | Унікальний ідентифікатор екземпляра сервісу.                         | `ai-bots-1`                           |
+| `SERVICE_ADDRESS`     | string | Адреса, на якій буде запущено gRPC сервіс.                            | `:50011`                              |
+| `SERVICE_CONSUL`      | string | Адреса Consul агента для реєстрації сервісу.                         | `http://consul:8500`                  |
+| `SERVICE_SECRET_KEY`  | string | Ключ для шифрування/дешифрування чутливих даних (наприклад, API ключів). | `your-super-secret-key`               |
+| `LOG_LVL`             | string | Рівень логування (`debug`, `info`, `warn`, `error`).                  | `info`                                |
+| `LOG_JSON`            | bool   | Виводити логи у форматі JSON.                                        | `true`                                |
+| `LOG_OTEL`            | bool   | Включити підтримку OpenTelemetry.                                    | `false`                               |
+| `LOG_FILE`            | string | Шлях до файлу для запису логів.                                      | `/var/log/ai_bots.log`                |
+| `LOG_CONSOLE`         | bool   | Дублювати логи в консоль.                                            | `true`                                |
+| `SQLSETTINGS_DSN`     | string | Рядок підключення до бази даних PostgreSQL.                          | `postgres://user:pass@host:port/db`   |
+
+## 🔌 API Reference
+
+Сервіс надає наступні gRPC API:
+
+### `VoiceBot`
+
+Основний сервіс для ведення розмов з голосовим ботом.
+
+*   **`Converse(stream AudioRequest) returns (stream AudioResponse)`**: Двонаправлений стрім для обміну аудіоданими в реальному часі.
+
+### `BotsService`
+
+Сервіс для управління ботами та їх налаштуваннями.
+
+*   **`VoiceGemini(VoiceGeminiRequest) returns (VoiceGeminiResponse)`**: Ініціалізує сесію з Gemini.
+*   **`STT(STTRequest) returns (STTResponse)`**: Ініціалізує сесію з STT.
+
+### `EmbeddingService`
+
+Сервіс для роботи з векторними представленнями (embeddings).
+
+*   **`CreateEmbedding(CreateEmbeddingRequest) returns (CreateEmbeddingResponse)`**: Створює та зберігає embeddings для наданого контенту.
+*   **`GetContent(GetContentRequest) returns (GetContentResponse)`**: Здійснює пошук релевантного контенту у векторній базі даних.
+
+Детальна специфікація доступна у `.proto` файлах в директорії `protos`.

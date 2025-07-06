@@ -28,17 +28,17 @@ func NewEmbedding(ctx context.Context, log *wlog.Logger, es EmbeddingStore, cs *
 	}
 }
 
-func (s *EmbeddingService) Create(ctx context.Context, domainId, profileId int, embed []*model.Embed) error {
+func (s *EmbeddingService) Create(ctx context.Context, domainId, profileId int, typeName string, embed []*model.Embed) error {
 	p, err := s.cs.Get(ctx, profileId, domainId)
 	if err != nil {
 		return err
 	}
-	content := make([]string, 0, len(embed))
+	contents := make([]string, 0, len(embed))
 	for _, e := range embed {
-		content = append(content, e.Content)
+		contents = append(contents, e.Content)
 	}
 
-	vec, err := p.EmbedContent(ctx, content)
+	vec, err := p.EmbedContent(ctx, typeName, contents)
 	if err != nil {
 		return err
 	}
@@ -54,7 +54,7 @@ func (s *EmbeddingService) Content(ctx context.Context, domainId, profileId int,
 	if err != nil {
 		return nil, err
 	}
-	vec, err := p.EmbedContent(ctx, []string{q.Q})
+	vec, err := p.EmbedContent(ctx, q.Type, []string{q.Q})
 	if err != nil {
 		return nil, err
 	}

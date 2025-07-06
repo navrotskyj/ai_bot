@@ -6,6 +6,7 @@ import (
 
 type SearchEmbed struct {
 	Q         string
+	Type      string
 	Threshold float32
 	Embedding []float32
 	Limit     int

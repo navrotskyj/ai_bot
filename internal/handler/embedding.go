@@ -9,7 +9,7 @@ import (
 )
 
 type EmbeddingService interface {
-	Create(ctx context.Context, domainId, profileId int, embed []*model.Embed) error
+	Create(ctx context.Context, domainId, profileId int, typeName string, embed []*model.Embed) error
 	Content(ctx context.Context, domainId, profileId int, q *model.SearchEmbed) (*model.EmbedContext, error)
 }
 
@@ -40,7 +40,7 @@ func (e *Embedding) CreateEmbedding(ctx context.Context, req *ai_bots.CreateEmbe
 		})
 	}
 
-	err := e.svc.Create(ctx, int(req.DomainId), int(req.ProfileId), embed)
+	err := e.svc.Create(ctx, int(req.DomainId), int(req.ProfileId), req.Type, embed)
 	if err != nil {
 		return nil, err
 	}

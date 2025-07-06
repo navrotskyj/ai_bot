@@ -43,6 +43,7 @@ type Transcript struct {
 	val  string
 	name string
 	time time.Time
+	log  *wlog.Logger
 }
 
 func (t *Transcript) Reset() map[string]any {
@@ -51,10 +52,9 @@ func (t *Transcript) Reset() map[string]any {
 		"text": t.val,
 		"name": t.name,
 	}
-
+	t.log.Debug(fmt.Sprintf("%s say: %s", t.name, t.val))
 	t.val = ""
 	t.time = time.Now()
-
 	return log
 }
 
@@ -63,17 +63,20 @@ func (t *Transcript) Live(v string) {
 	t.time = time.Now()
 }
 
+// VoiceSession manages a single voice conversation with the Gemini API.
+// It handles the entire lifecycle, from connection to termination,
+// including audio streaming, tool calls, and logging.
 type VoiceSession struct {
 	fm               *flow.Manager
 	log              *wlog.Logger
 	id               string
-	responseChan     chan any
+	responseChan     chan any // Channel for asynchronous responses from tool calls.
 	cli              *Client
 	flowConnection   string
 	params           VoiceParams
 	SessionLog       model.SessionLog
-	inputTranscript  Transcript
-	outputTranscript Transcript
+	inputTranscript  Transcript // Accumulates user's speech.
+	outputTranscript Transcript // Accumulates model's speech.
 }
 
 func (g *VoiceSession) Id() string {
@@ -84,6 +87,9 @@ func (g *VoiceSession) Log() *model.SessionLog {
 	return &g.SessionLog
 }
 
+// Voice is the main entry point for handling a voice conversation.
+// It establishes a connection to the Gemini Live API, configures the session,
+// and starts the goroutines for reading and writing audio and API messages.
 func (g *VoiceSession) Voice(debugWriter io.Writer, stream providers.ConverseStream) error {
 	var session *genai.Session
 	var err error
@@ -197,6 +203,8 @@ func (g *VoiceSession) Voice(debugWriter io.Writer, stream providers.ConverseStr
 	return err
 }
 
+// readAudio continuously receives audio from the client stream and forwards it to the Gemini API.
+// It also checks for and sends any pending asynchronous responses from tool calls.
 func (g *VoiceSession) readAudio(debugWriter io.Writer, stream providers.ConverseStream, session *genai.Session) error {
 	var err error
 	var voiceMessage *ai_bots.AudioRequest
@@ -266,6 +274,8 @@ func (g *VoiceSession) checkResponseFlowAndSend(session *genai.Session) {
 	}
 }
 
+// readGemini continuously receives messages from the Gemini API and processes them.
+// This includes handling model-generated content (audio, text), tool calls, and various status updates.
 func (g *VoiceSession) readGemini(stream providers.ConverseStream, session *genai.Session) {
 	var message *genai.LiveServerMessage
 	var err error
