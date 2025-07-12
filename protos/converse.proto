@@ -1,0 +1,48 @@
+syntax = "proto3";
+package ai_bots;
+option go_package = "github.com/webitel/protos/ai_bots;ai_bots";
+
+
+// ConverseService - це сервіс для ведення мультимодальних діалогів,
+// що підтримує як голосові, так і текстові потоки в рамках однієї сесії.
+service ConverseService {
+  // Converse - це двонаправлений стрім для обміну повідомленнями.
+  // Перше повідомлення від клієнта ЗАВЖДИ має бути типу `Config`.
+  // Після цього клієнт надсилає потік повідомлень типу `Input`.
+  rpc Converse(stream ConverseRequest) returns (stream ConverseResponse);
+}
+
+// Config встановлює початкові параметри для нової розмови.
+// Це повідомлення має бути надіслане першим у потоці.
+message Config {
+  string conversation_id = 1;      // Опціональний ID для продовження існуючої розмови.
+  string dialog_id = 2;           // id діалога
+  map<string, string> user_data = 3; // Додаткові дані для сесії (наприклад, user_id, language).
+  string rate = 4;                 // Частота дискретизації аудіо (наприклад, "8000", "16000").
+}
+
+// Input містить дані, що надсилаються від клієнта під час розмови.
+message Input {
+  oneof data {
+    bytes audio_data = 1; // Фрагмент аудіопотоку.
+    string text_data = 2;  // Текстове повідомлення від користувача.
+  }
+}
+
+// ConverseRequest - це обгортка для всіх повідомлень, що йдуть від клієнта до сервера.
+message ConverseRequest {
+  oneof request_type {
+    Config config = 1; // Для ініціалізації розмови.
+    Input input = 2;   // Для надсилання даних під час розмови.
+  }
+}
+
+// ConverseResponse - це повідомлення, що йде від сервера до клієнта.
+message ConverseResponse {
+  string conversation_id = 1; // ID поточної розмови.
+  bytes audio_data = 2;       // Синтезована голосова відповідь бота.
+  string text_data = 6;       // Текстова версія відповіді бота (для логування або субтитрів).
+  bool stop_talk = 3;         // Прапорець, що вимагає від клієнта припинити відтворення аудіо (наприклад, якщо користувач перебив бота).
+  bool end_conversation = 4;  // Прапорець, що сигналізує про завершення розмови.
+  map<string, string> variables = 5; // Змінні, які бот повертає (наприклад, результат виконання функції).
+}

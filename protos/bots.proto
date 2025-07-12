@@ -59,6 +59,8 @@ message VoiceGeminiRequest {
     string start_message = 14;
     string call_id = 15;
     repeated TimeoutEvent events = 16;
+    bool text_bot = 17;
+    string channel = 18;
   }
 
   oneof input {
