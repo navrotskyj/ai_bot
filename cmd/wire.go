@@ -36,10 +36,10 @@ var wireAppHandlersSet = wire.NewSet(
 	service.NewEmbedding, wire.Bind(new(service.EmbeddingStore), new(*store.EmbeddingStore)),
 	service.NewSessionLog, wire.Bind(new(service.SessionLogStore), new(*store.SessionLogStore)),
 	service.NewClient, wire.Bind(new(service.ProviderCredentialsStore), new(*store.ProviderCredentials)), wire.Bind(new(service.ClientStore), new(*store.ClientStore)),
-	service.NewVoice,
+	service.NewConverse,
 
 	handler.NewEmbedding, wire.Bind(new(handler.EmbeddingService), new(*service.EmbeddingService)),
-	handler.NewVoice, wire.Bind(new(handler.VoiceService), new(*service.VoiceService)),
+	handler.NewConverse, wire.Bind(new(handler.ConverseService), new(*service.ConverseService)),
 )
 
 func initAppResources(context.Context, *config.Config) (*resources, func(), error) {
@@ -52,7 +52,7 @@ func initAppResources(context.Context, *config.Config) (*resources, func(), erro
 func initAppHandlers(context.Context, *resources) (*handlers, error) {
 	wire.Build(wireAppHandlersSet,
 		wire.FieldsOf(new(*resources), "log", "store", "flow", "grpcSrv", "dataEncrypter"),
-		wire.Struct(new(handlers), "voice", "embed"),
+		wire.Struct(new(handlers), "converse", "embed"),
 	)
 
 	return &handlers{}, nil

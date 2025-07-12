@@ -63,49 +63,65 @@ func (t *Transcript) Live(v string) {
 	t.time = time.Now()
 }
 
-// VoiceSession manages a single voice conversation with the Gemini API.
+// Session manages a single voice conversation with the Gemini API.
 // It handles the entire lifecycle, from connection to termination,
 // including audio streaming, tool calls, and logging.
-type VoiceSession struct {
+type Session struct {
 	fm               *flow.Manager
 	log              *wlog.Logger
 	id               string
 	responseChan     chan any // Channel for asynchronous responses from tool calls.
 	cli              *Client
 	flowConnection   string
-	params           VoiceParams
+	params           Params
 	SessionLog       model.SessionLog
 	inputTranscript  Transcript // Accumulates user's speech.
 	outputTranscript Transcript // Accumulates model's speech.
+	partsText        string
+	writeChan        chan genai.LiveRealtimeInput
+	closeChan        chan error
 }
 
-func (g *VoiceSession) Id() string {
+func (g *Session) Id() string {
 	return g.id
 }
 
-func (g *VoiceSession) Log() *model.SessionLog {
+func (g *Session) Log() *model.SessionLog {
 	return &g.SessionLog
 }
 
-// Voice is the main entry point for handling a voice conversation.
+func (g *Session) Close() {
+	close(g.closeChan)
+	close(g.responseChan)
+	close(g.writeChan)
+}
+
+// Converse is the main entry point for handling a voice conversation.
 // It establishes a connection to the Gemini Live API, configures the session,
 // and starts the goroutines for reading and writing audio and API messages.
-func (g *VoiceSession) Voice(debugWriter io.Writer, stream providers.ConverseStream) error {
+func (g *Session) Converse(debugWriter io.Writer, stream providers.ConverseStream) error {
 	var session *genai.Session
 	var err error
 
 	g.log.Debug("starting gemini: " + g.params.String())
 
+	flowCtx, cancel := context.WithCancel(g.fm.WithConnection(stream.Context(), g.flowConnection))
+
 	g.SessionLog.Start()
 	defer func() {
-		close(g.responseChan)
+		cancel()
+		if session != nil {
+			_ = session.Close()
+			g.log.Info("session closed")
+		}
+		g.Close()
 		g.SessionLog.Stop(err)
 	}()
 
 	//var seed int32 = 37
 	request := &genai.LiveConnectConfig{
 		HTTPOptions:              nil,
-		ResponseModalities:       []genai.Modality{genai.ModalityAudio},
+		ResponseModalities:       nil,
 		Temperature:              nil,
 		TopP:                     nil,
 		TopK:                     nil,
@@ -131,6 +147,12 @@ func (g *VoiceSession) Voice(debugWriter io.Writer, stream providers.ConverseStr
 		//Proactivity: &genai.ProactivityConfig{
 		//	ProactiveAudio: genai.Ptr[bool](true),
 		//},
+	}
+
+	if g.params.TextBot {
+		request.ResponseModalities = []genai.Modality{genai.ModalityText}
+	} else {
+		request.ResponseModalities = []genai.Modality{genai.ModalityAudio}
 	}
 
 	for _, p := range g.params.SystemcInstruction.Parts {
@@ -181,11 +203,6 @@ func (g *VoiceSession) Voice(debugWriter io.Writer, stream providers.ConverseStr
 		return err
 	}
 
-	defer func() {
-		_ = session.Close()
-		g.log.Info("session closed")
-	}()
-
 	g.log.Debug("connect to model success")
 
 	if g.params.StartMessage != "" {
@@ -197,93 +214,120 @@ func (g *VoiceSession) Voice(debugWriter io.Writer, stream providers.ConverseStr
 		}
 	}
 
-	go g.readGemini(stream, session)
-	err = g.readAudio(debugWriter, stream, session)
-
-	return err
-}
-
-// readAudio continuously receives audio from the client stream and forwards it to the Gemini API.
-// It also checks for and sends any pending asynchronous responses from tool calls.
-func (g *VoiceSession) readAudio(debugWriter io.Writer, stream providers.ConverseStream, session *genai.Session) error {
-	var err error
-	var voiceMessage *ai_bots.AudioRequest
-	defer g.log.Debug("close readAudio")
+	go g.readGemini(flowCtx, stream, session)
+	go g.readStream(debugWriter, stream)
 
 	for {
-		voiceMessage, err = stream.Recv()
-		if err != nil {
-			if err != io.EOF {
-				g.log.Error("receive message error: ", wlog.Err(err))
-				return err
-			}
-			return nil
-		}
+		select {
+		case err = <-g.closeChan:
+			return err
 
-		switch data := voiceMessage.Data.(type) {
-		case *ai_bots.AudioRequest_Audiodata:
-			err = session.SendRealtimeInput(genai.LiveRealtimeInput{
-				Media: &genai.Blob{
-					DisplayName: "",
-					Data:        data.Audiodata.AudioBytes,
-					MIMEType:    "audio/pcm;rate=16000", // "audio/pcm;rate=16000"
-				},
-			})
+		case r := <-g.writeChan:
+			err = session.SendRealtimeInput(r)
 			if err != nil {
-				g.log.Error("send audio data error", wlog.Err(err))
+				g.log.Error("send data error", wlog.Err(err))
 				return err
 			}
 
-			if debugWriter != nil {
-				_, err = debugWriter.Write(data.Audiodata.AudioBytes)
+		case r := <-g.responseChan:
+			switch resp := r.(type) {
+			case *genai.FunctionResponse:
+				err = session.SendToolResponse(genai.LiveToolResponseInput{
+					FunctionResponses: []*genai.FunctionResponse{resp},
+				})
+
 				if err != nil {
-					return err
+					g.log.Error("send tool response error", wlog.Err(err))
+					break
+				}
+				g.SessionLog.FunctionResp.Push(map[string]any{
+					"response": resp,
+					"time":     time.Now(),
+				})
+
+			case genai.LiveRealtimeInput:
+				err = session.SendRealtimeInput(resp)
+				if err != nil {
+					g.log.Error("send live realtime input error", wlog.Err(err))
+					break
 				}
 			}
-
-			g.checkResponseFlowAndSend(session)
 		}
 	}
 }
 
-func (g *VoiceSession) checkResponseFlowAndSend(session *genai.Session) {
-	select {
-	case r := <-g.responseChan:
-		switch resp := r.(type) {
-		case *genai.FunctionResponse:
-			err := session.SendToolResponse(genai.LiveToolResponseInput{
-				FunctionResponses: []*genai.FunctionResponse{resp},
-			})
+// readAudio continuously receives audio from the client stream and forwards it to the Gemini API.
+// It also checks for and sends any pending asynchronous responses from tool calls.
+func (g *Session) readStream(debugWriter io.Writer, stream providers.ConverseStream) {
+	var err error
+	var message *ai_bots.ConverseRequest
+	defer g.log.Debug("close readStream")
+	defer func() {
+		g.closeChan <- err
+	}()
 
-			if err != nil {
-				g.log.Error("send tool response error", wlog.Err(err))
-				break
+	for {
+		message, err = stream.Recv()
+		if err != nil {
+			if err != io.EOF {
+				g.log.Error("receive message error: ", wlog.Err(err))
+			} else {
+				err = nil
 			}
-			g.SessionLog.FunctionResp.Push(resp)
-
-		case genai.LiveRealtimeInput:
-			err := session.SendRealtimeInput(resp)
-			if err != nil {
-				g.log.Error("send live realtime input error", wlog.Err(err))
-				break
-			}
+			return
 		}
 
-	default:
-		break
+		switch data := message.RequestType.(type) {
+		case *ai_bots.ConverseRequest_Input:
+
+			switch input := data.Input.Data.(type) {
+			case *ai_bots.Input_TextData:
+				g.writeChan <- genai.LiveRealtimeInput{
+					Text: input.TextData,
+				}
+				g.inputTranscript.Live(input.TextData)
+				g.SessionLog.Transcripts.Push(g.inputTranscript.Reset())
+
+			case *ai_bots.Input_AudioData:
+				g.writeChan <- genai.LiveRealtimeInput{
+					Media: &genai.Blob{
+						DisplayName: "",
+						Data:        input.AudioData,
+						MIMEType:    "audio/pcm;rate=16000", // "audio/pcm;rate=16000"
+					},
+				}
+
+				if debugWriter != nil {
+					_, err = debugWriter.Write(input.AudioData)
+					if err != nil {
+						return
+					}
+				}
+			}
+
+		}
 	}
 }
 
 // readGemini continuously receives messages from the Gemini API and processes them.
 // This includes handling model-generated content (audio, text), tool calls, and various status updates.
-func (g *VoiceSession) readGemini(stream providers.ConverseStream, session *genai.Session) {
+func (g *Session) readGemini(flowCtx context.Context, stream providers.ConverseStream, session *genai.Session) {
 	var message *genai.LiveServerMessage
 	var err error
-	flowCtx := g.fm.WithConnection(stream.Context(), g.flowConnection)
 
 	defer g.log.Debug("close readGemini")
 
 	var turnComplete chan struct{}
+	var partsTimeout chan struct{}
+
+	cancelPartTimeout := func() {
+		if partsTimeout != nil {
+			close(partsTimeout)
+			partsTimeout = nil
+		}
+	}
+
+	defer cancelPartTimeout()
 
 	for {
 		message, err = session.Receive()
@@ -303,7 +347,10 @@ func (g *VoiceSession) readGemini(stream providers.ConverseStream, session *gena
 		if message.ToolCall != nil {
 			for _, f := range message.ToolCall.FunctionCalls {
 				go g.execFn(flowCtx, f)
-				g.SessionLog.FunctionCalls.Push(f)
+				g.SessionLog.FunctionCalls.Push(map[string]any{
+					"calls": f,
+					"time":  time.Now(),
+				})
 			}
 		}
 
@@ -346,12 +393,26 @@ func (g *VoiceSession) readGemini(stream providers.ConverseStream, session *gena
 					}
 
 					if part.InlineData != nil {
-						_ = stream.Send(&ai_bots.AudioResponse{
+						_ = stream.Send(&ai_bots.ConverseResponse{
 							AudioData: part.InlineData.Data,
 						})
 					}
 					if part.Text != "" {
-						fmt.Println("Text: ", part.Text)
+						//fmt.Println("Text: ", part.Text)
+						g.partsText += part.Text
+						cancelPartTimeout()
+
+						partsTimeout = providers.Schedule(func() {
+							g.log.Debug(fmt.Sprintf("send text: %s", g.partsText))
+							err = stream.Send(&ai_bots.ConverseResponse{
+								TextData: g.partsText,
+							})
+							g.outputTranscript.Live(g.partsText)
+							g.SessionLog.Transcripts.Push(g.outputTranscript.Reset())
+
+							g.partsText = ""
+
+						}, time.Second)
 					}
 
 					if part.FunctionCall != nil {
@@ -374,7 +435,7 @@ func (g *VoiceSession) readGemini(stream providers.ConverseStream, session *gena
 				//   б) Очистити буфери вихідного аудіо.
 				//   в) Готуватися до обробки нового входу від користувача (можливо, скинути ASR контекст).
 				g.log.Debug("SERVER CONTENT STATUS: Model generation was interrupted by client.")
-				stream.Send(&ai_bots.AudioResponse{
+				stream.Send(&ai_bots.ConverseResponse{
 					StopTalk: true,
 				})
 			}
@@ -382,7 +443,6 @@ func (g *VoiceSession) readGemini(stream providers.ConverseStream, session *gena
 			if message.ServerContent.GenerationComplete {
 				fmt.Println("SERVER CONTENT STATUS: Model has finished generating all content for this turn.")
 				var first, second *Transcript
-				// Використовуємо time.Before для чистого порівняння
 				if g.inputTranscript.time.Before(g.outputTranscript.time) {
 					first = &g.inputTranscript
 					second = &g.outputTranscript
@@ -391,7 +451,6 @@ func (g *VoiceSession) readGemini(stream providers.ConverseStream, session *gena
 					second = &g.inputTranscript
 				}
 
-				// Тепер логіка додавання не дублюється.
 				if first.val != "" {
 					g.SessionLog.Transcripts.Push(first.Reset())
 				}
@@ -468,7 +527,7 @@ func (g *VoiceSession) readGemini(stream providers.ConverseStream, session *gena
 	}
 }
 
-func (g *VoiceSession) execFn(flowCtx context.Context, f *genai.FunctionCall) {
+func (g *Session) execFn(flowCtx context.Context, f *genai.FunctionCall) {
 	g.log.Debug("call function",
 		wlog.String("function", f.Name),
 		wlog.Any("args", f.Args),
@@ -495,7 +554,13 @@ func (g *VoiceSession) execFn(flowCtx context.Context, f *genai.FunctionCall) {
 		return
 	}
 
-	scheduling := genai.FunctionResponseSchedulingInterrupt
+	if flowCtx.Err() != nil {
+		err = flowCtx.Err()
+		g.log.Error(err.Error(), wlog.Err(err))
+		return
+	}
+
+	scheduling := genai.FunctionResponseSchedulingUnspecified
 	if res.Scheduling != "" {
 		scheduling = genai.FunctionResponseScheduling(res.Scheduling)
 	}
@@ -509,7 +574,7 @@ func (g *VoiceSession) execFn(flowCtx context.Context, f *genai.FunctionCall) {
 	}
 }
 
-func (g *VoiceSession) timeoutFn(flowCtx context.Context, name string) {
+func (g *Session) timeoutFn(flowCtx context.Context, name string) {
 	g.log.Debug("call timeout function")
 
 	r := &workflow.VoiceBotExecuteRequest{
@@ -523,6 +588,11 @@ func (g *VoiceSession) timeoutFn(flowCtx context.Context, name string) {
 
 	res, err := g.fm.Api().VoiceBotExecute(flowCtx, r)
 	if err != nil {
+		g.log.Error(err.Error(), wlog.Err(err))
+		return
+	}
+	if flowCtx.Err() != nil {
+		err = flowCtx.Err()
 		g.log.Error(err.Error(), wlog.Err(err))
 		return
 	}

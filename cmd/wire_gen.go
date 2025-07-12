@@ -94,15 +94,15 @@ func initAppHandlers(contextContext context.Context, cmdResources *resources) (*
 	clientService := service.NewClient(contextContext, logger, clientStore, providerManager, providerCredentials)
 	sessionLogStore := store.NewSessionLogStore(sqlStore, logger)
 	sessionLogService := service.NewSessionLog(contextContext, logger, sessionLogStore)
-	voiceService := service.NewVoice(contextContext, logger, manager, clientService, sessionLogService)
+	converseService := service.NewConverse(contextContext, logger, manager, clientService, sessionLogService)
 	server := cmdResources.grpcSrv
-	voice := handler.NewVoice(voiceService, server, logger)
+	converse := handler.NewConverse(converseService, server, logger)
 	embeddingStore := store.NewEmbeddingStore(sqlStore, logger)
 	embeddingService := service.NewEmbedding(contextContext, logger, embeddingStore, clientService)
 	embedding := handler.NewEmbedding(embeddingService, server, logger)
 	cmdHandlers := &handlers{
-		voice: voice,
-		embed: embedding,
+		converse: converse,
+		embed:    embedding,
 	}
 	return cmdHandlers, nil
 }
@@ -117,4 +117,4 @@ func provideProviderList(gemini2 *gemini.Provider) []providers.Provider {
 	return []providers.Provider{gemini2}
 }
 
-var wireAppHandlersSet = wire.NewSet(store.NewProviderCredentialsStore, store.NewSessionLogStore, store.NewClientStore, store.NewEmbeddingStore, gemini.New, wire.Bind(new(providers.Provider), new(*gemini.Provider)), provideProviderList, providers.NewProviderManager, service.NewEmbedding, wire.Bind(new(service.EmbeddingStore), new(*store.EmbeddingStore)), service.NewSessionLog, wire.Bind(new(service.SessionLogStore), new(*store.SessionLogStore)), service.NewClient, wire.Bind(new(service.ProviderCredentialsStore), new(*store.ProviderCredentials)), wire.Bind(new(service.ClientStore), new(*store.ClientStore)), service.NewVoice, handler.NewEmbedding, wire.Bind(new(handler.EmbeddingService), new(*service.EmbeddingService)), handler.NewVoice, wire.Bind(new(handler.VoiceService), new(*service.VoiceService)))
+var wireAppHandlersSet = wire.NewSet(store.NewProviderCredentialsStore, store.NewSessionLogStore, store.NewClientStore, store.NewEmbeddingStore, gemini.New, wire.Bind(new(providers.Provider), new(*gemini.Provider)), provideProviderList, providers.NewProviderManager, service.NewEmbedding, wire.Bind(new(service.EmbeddingStore), new(*store.EmbeddingStore)), service.NewSessionLog, wire.Bind(new(service.SessionLogStore), new(*store.SessionLogStore)), service.NewClient, wire.Bind(new(service.ProviderCredentialsStore), new(*store.ProviderCredentials)), wire.Bind(new(service.ClientStore), new(*store.ClientStore)), service.NewConverse, handler.NewEmbedding, wire.Bind(new(handler.EmbeddingService), new(*service.EmbeddingService)), handler.NewConverse, wire.Bind(new(handler.ConverseService), new(*service.ConverseService)))

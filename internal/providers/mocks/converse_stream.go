@@ -36,23 +36,23 @@ func (_m *ConverseStream) Context() context.Context {
 }
 
 // Recv provides a mock function with no fields
-func (_m *ConverseStream) Recv() (*ai_bots.AudioRequest, error) {
+func (_m *ConverseStream) Recv() (*ai_bots.ConverseRequest, error) {
 	ret := _m.Called()
 
 	if len(ret) == 0 {
 		panic("no return value specified for Recv")
 	}
 
-	var r0 *ai_bots.AudioRequest
+	var r0 *ai_bots.ConverseRequest
 	var r1 error
-	if rf, ok := ret.Get(0).(func() (*ai_bots.AudioRequest, error)); ok {
+	if rf, ok := ret.Get(0).(func() (*ai_bots.ConverseRequest, error)); ok {
 		return rf()
 	}
-	if rf, ok := ret.Get(0).(func() *ai_bots.AudioRequest); ok {
+	if rf, ok := ret.Get(0).(func() *ai_bots.ConverseRequest); ok {
 		r0 = rf()
 	} else {
 		if ret.Get(0) != nil {
-			r0 = ret.Get(0).(*ai_bots.AudioRequest)
+			r0 = ret.Get(0).(*ai_bots.ConverseRequest)
 		}
 	}
 
@@ -65,17 +65,17 @@ func (_m *ConverseStream) Recv() (*ai_bots.AudioRequest, error) {
 	return r0, r1
 }
 
-// Send provides a mock function with given fields: _a0
-func (_m *ConverseStream) Send(_a0 *ai_bots.AudioResponse) error {
-	ret := _m.Called(_a0)
+// Send provides a mock function with given fields: request
+func (_m *ConverseStream) Send(request *ai_bots.ConverseResponse) error {
+	ret := _m.Called(request)
 
 	if len(ret) == 0 {
 		panic("no return value specified for Send")
 	}
 
 	var r0 error
-	if rf, ok := ret.Get(0).(func(*ai_bots.AudioResponse) error); ok {
-		r0 = rf(_a0)
+	if rf, ok := ret.Get(0).(func(*ai_bots.ConverseResponse) error); ok {
+		r0 = rf(request)
 	} else {
 		r0 = ret.Error(0)
 	}

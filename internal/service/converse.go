@@ -22,37 +22,37 @@ const (
 	cacheTime = time.Minute * 20
 )
 
-// VoiceService manages the lifecycle of voice bot sessions.
+// ConverseService manages the lifecycle of voice bot sessions.
 // It handles session preparation, streaming, and logging.
-type VoiceService struct {
+type ConverseService struct {
 	ctx      context.Context
 	log      *wlog.Logger
 	flow     *flow.Manager
 	debugDir string
 	// voiceSession caches active voice sessions using an expirable LRU cache
 	// to efficiently manage memory and session lifecycle.
-	voiceSession *expirable.LRU[string, providers.VoiceSession]
-	cs           *ClientService
-	sl           *SessionLogService
+	session *expirable.LRU[string, providers.Session]
+	cs      *ClientService
+	sl      *SessionLogService
 }
 
-// NewVoice creates a new instance of VoiceService.
-func NewVoice(ctx context.Context, log *wlog.Logger, f *flow.Manager, cs *ClientService, sl *SessionLogService) *VoiceService {
-	return &VoiceService{
-		cs:           cs,
-		sl:           sl,
-		ctx:          ctx,
-		log:          log,
-		flow:         f,
-		debugDir:     os.Getenv("DEBUG_VOICE_DIR"),
-		voiceSession: expirable.NewLRU[string, providers.VoiceSession](cacheSize, nil, cacheTime),
+// NewConverse creates a new instance of VoiceService.
+func NewConverse(ctx context.Context, log *wlog.Logger, f *flow.Manager, cs *ClientService, sl *SessionLogService) *ConverseService {
+	return &ConverseService{
+		cs:       cs,
+		sl:       sl,
+		ctx:      ctx,
+		log:      log,
+		flow:     f,
+		debugDir: os.Getenv("DEBUG_VOICE_DIR"),
+		session:  expirable.NewLRU[string, providers.Session](cacheSize, nil, cacheTime),
 	}
 }
 
 // Prepare initializes a new voice session for a given call.
 // It retrieves the appropriate AI provider client, creates a new voice session,
 // and stores it in the cache.
-func (v *VoiceService) Prepare(ctx context.Context, callId, flowConnection string, profileId, domainId int, params any) (string, error) {
+func (v *ConverseService) Prepare(ctx context.Context, callId, flowConnection string, profileId, domainId int, params any) (string, error) {
 
 	cli, err := v.cs.Get(ctx, profileId, domainId)
 	if err != nil {
@@ -64,45 +64,45 @@ func (v *VoiceService) Prepare(ctx context.Context, callId, flowConnection strin
 		return "", status.Error(codes.InvalidArgument, "client is not gemini")
 	}
 
-	g := cli.NewVoiceSession(callId, flowConnection, params)
+	g := cli.NewSession(callId, flowConnection, params)
 
-	v.voiceSession.Add(g.Id(), g)
+	v.session.Add(g.Id(), g)
 
 	return g.Id(), nil
 }
 
 // DebugDir returns the directory path for storing debug files.
-func (v *VoiceService) DebugDir() string {
+func (v *ConverseService) DebugDir() string {
 	return v.debugDir
 }
 
-// CallVoiceStream handles the bidirectional gRPC stream for a voice conversation.
+// ConverseStream handles the bidirectional gRPC stream for a voice conversation.
 // It receives an initial metadata message to look up the session,
 // then delegates the audio streaming to the session's Voice method.
-func (v *VoiceService) CallVoiceStream(stream ai_bots.VoiceBot_ConverseServer) error {
+func (v *ConverseService) ConverseStream(stream ai_bots.ConverseService_ConverseServer) error {
 	r, err := stream.Recv()
 	if err != nil {
 		return err
 	}
 
-	switch m := r.Data.(type) {
-	case *ai_bots.AudioRequest_Metadata:
+	switch m := r.RequestType.(type) {
+	case *ai_bots.ConverseRequest_Config:
 		// Retrieve the session from the cache using the ID from the metadata.
-		voice, _ := v.voiceSession.Get(m.Metadata.InitialAiMessage) // todo
-		if voice == nil {
+		conv, _ := v.session.Get(m.Config.DialogId)
+		if conv == nil {
 			return status.Error(codes.NotFound, "audio metadata not found")
 		}
 
 		// Ensure the session is removed from the cache and logged upon completion.
 		defer func() {
-			v.voiceSession.Remove(m.Metadata.InitialAiMessage)
-			v.logSession(voice)
+			v.session.Remove(m.Config.DialogId)
+			v.logSession(conv)
 		}()
 
 		var outDebug io.WriteCloser
 		if v.DebugDir() != "" {
 			// Create a debug file to dump the raw audio if a debug directory is configured.
-			outDebug, err = os.OpenFile(v.DebugDir()+voice.Id()+".raw", os.O_WRONLY|os.O_CREATE, 0644)
+			outDebug, err = os.OpenFile(v.DebugDir()+conv.Id()+".raw", os.O_WRONLY|os.O_CREATE, 0644)
 			if err != nil {
 				return err
 			}
@@ -110,7 +110,7 @@ func (v *VoiceService) CallVoiceStream(stream ai_bots.VoiceBot_ConverseServer) e
 		}
 
 		// Delegate the core voice processing to the session object.
-		return voice.Voice(outDebug, stream)
+		return conv.Converse(outDebug, stream)
 
 	default:
 		return status.Errorf(codes.Internal, "unexpected type %T", m)
@@ -118,7 +118,7 @@ func (v *VoiceService) CallVoiceStream(stream ai_bots.VoiceBot_ConverseServer) e
 }
 
 // logSession saves the session log to the database.
-func (v *VoiceService) logSession(s providers.VoiceSession) {
+func (v *ConverseService) logSession(s providers.Session) {
 	log := s.Log()
 	if log != nil {
 		err := v.sl.Create(v.ctx, log)

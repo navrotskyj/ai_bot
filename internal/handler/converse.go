@@ -13,36 +13,38 @@ import (
 	"time"
 )
 
-type VoiceService interface {
+type ConverseService interface {
 	Prepare(ctx context.Context, callId, flowConnection string, profileId, domainId int, params any) (string, error)
-	CallVoiceStream(stream ai_bots.VoiceBot_ConverseServer) error
+	ConverseStream(stream ai_bots.ConverseService_ConverseServer) error
 }
 
-type Voice struct {
+type Converse struct {
 	ai_bots.UnsafeBotsServiceServer
-	ai_bots.UnsafeVoiceBotServer
-	svc        VoiceService
+	ai_bots.UnsafeConverseServiceServer
+	svc        ConverseService
 	connection string
 	log        *wlog.Logger
 }
 
-func NewVoice(svc VoiceService, s *grpc.Server, l *wlog.Logger) *Voice {
-	v := &Voice{
+func NewConverse(svc ConverseService, s *grpc.Server, l *wlog.Logger) *Converse {
+	v := &Converse{
 		svc:        svc,
 		log:        l.With(wlog.String("handler", "voice")),
 		connection: fmt.Sprintf("%s:%d", s.Host(), s.Port()),
 	}
 	ai_bots.RegisterBotsServiceServer(s, v)
-	ai_bots.RegisterVoiceBotServer(s, v)
+	ai_bots.RegisterConverseServiceServer(s, v)
 
 	return v
 }
 
-func (api *Voice) VoiceGemini(ctx context.Context, in *ai_bots.VoiceGeminiRequest) (*ai_bots.VoiceGeminiResponse, error) {
+func (api *Converse) VoiceGemini(ctx context.Context, in *ai_bots.VoiceGeminiRequest) (*ai_bots.VoiceGeminiResponse, error) {
 	switch r := in.Input.(type) {
 	case *ai_bots.VoiceGeminiRequest_Initial_:
 		i := r.Initial
-		gp := gemini.VoiceParams{
+		gp := gemini.Params{
+			TextBot: i.TextBot,
+			Channel: i.Channel,
 			SystemcInstruction: gemini.SystemcInstruction{
 				Parts: nil,
 				Role:  i.GetSystemInstruction().GetRole(),
@@ -105,11 +107,11 @@ func (api *Voice) VoiceGemini(ctx context.Context, in *ai_bots.VoiceGeminiReques
 	}
 }
 
-func (api *Voice) STT(ctx context.Context, in *ai_bots.STTRequest) (*ai_bots.STTResponse, error) {
+func (api *Converse) STT(ctx context.Context, in *ai_bots.STTRequest) (*ai_bots.STTResponse, error) {
 	//TODO implement me
 	panic("implement me")
 }
 
-func (api *Voice) Converse(stream ai_bots.VoiceBot_ConverseServer) error {
-	return api.svc.CallVoiceStream(stream)
+func (api *Converse) Converse(stream ai_bots.ConverseService_ConverseServer) error {
+	return api.svc.ConverseStream(stream)
 }

@@ -31,7 +31,9 @@ type Event struct {
 	Name    string        `json:"name"`
 }
 
-type VoiceParams struct {
+type Params struct {
+	Channel            string
+	TextBot            bool               `json:"textBot"`
 	SystemcInstruction SystemcInstruction `json:"systemcInstruction"`
 	VoiceName          string             `json:"voiceName"`
 	MediaResolution    string             `json:"mediaResolution"`
@@ -46,7 +48,7 @@ type VoiceParams struct {
 	Tools              json.RawMessage    `json:"tools"`
 }
 
-func (gp *VoiceParams) Valid() error {
+func (gp *Params) Valid() error {
 	if len(gp.SystemcInstruction.Parts) == 0 {
 		return errors.New("no parts specified")
 	}
@@ -54,7 +56,7 @@ func (gp *VoiceParams) Valid() error {
 	return nil
 }
 
-func (gp *VoiceParams) String() string {
+func (gp *Params) String() string {
 	s := ""
 	for i, part := range gp.SystemcInstruction.Parts {
 		if i > 0 {
