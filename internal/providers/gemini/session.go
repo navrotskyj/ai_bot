@@ -21,6 +21,8 @@ type Session struct {
 	partsText        string
 	writeChan        chan genai.LiveRealtimeInput
 	closeChan        chan error
+	totalToken       int
+	exit             bool
 }
 
 func (g *Session) Id() string {
@@ -35,4 +37,8 @@ func (g *Session) Close() {
 	close(g.closeChan)
 	close(g.responseChan)
 	close(g.writeChan)
+}
+
+func (g *Session) SetStopping() {
+	g.exit = true
 }

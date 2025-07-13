@@ -22,9 +22,9 @@ func NewSessionLogStore(db sql.Store, log *wlog.Logger) *SessionLogStore {
 func (s *SessionLogStore) Create(ctx context.Context, log *model.SessionLog) (int, error) {
 	var id int
 	err := s.db.Get(ctx, &id, `insert into ai_bridge.session_log (created_at, start_at, stop_at, call_id, model, dialog_id, profile_id, transcripts, error, 
-		 function_calls, function_resp, channel)
+		 function_calls, function_resp, channel, "usage")
 values (@created_at, @start_at, @stop_at, @call_id, @model, @dialog_id, @profile_id, @transcripts, @error, 
-        @function_calls, @function_resp, @channel)
+        @function_calls, @function_resp, @channel, @usage)
 returning id`, map[string]any{
 		"created_at":     log.CreatedAt,
 		"start_at":       log.StartAt,
@@ -38,6 +38,7 @@ returning id`, map[string]any{
 		"function_calls": log.FunctionCalls.Json(),
 		"function_resp":  log.FunctionResp.Json(),
 		"channel":        log.Channel,
+		"usage":          log.Usage.Json(),
 	})
 
 	if err != nil {

@@ -22,7 +22,7 @@ type SessionLog struct {
 	Error         Log        `json:"error" db:"error"`
 	FunctionCalls Log        `json:"function_calls" db:"function_calls"`
 	FunctionResp  Log        `json:"function_resp" db:"function_resp"`
-	Tokens        LogItem
+	Usage         LogItem    `json:"usage" db:"usage"`
 }
 
 func (l *SessionLog) Start() {
@@ -41,7 +41,14 @@ func (l *SessionLog) Stop(err error) {
 }
 
 func (l *Log) Json() *string {
-	if l == nil {
+	if l == nil || *l == nil {
+		return nil
+	}
+	return MarshalString(l)
+}
+
+func (l *LogItem) Json() *string {
+	if l == nil || *l == nil {
 		return nil
 	}
 	return MarshalString(l)

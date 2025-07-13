@@ -12,6 +12,7 @@ import (
 	"google.golang.org/protobuf/types/known/structpb"
 	"io"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -61,6 +62,14 @@ func (g *Session) Converse(debugWriter io.Writer, stream providers.ConverseStrea
 			g.log.Info("session closed")
 		}
 		g.Close()
+		// TODO
+
+		if err != nil && err.Error() == "rpc error: code = Canceled desc = context canceled" {
+			err = nil
+		}
+		g.SessionLog.Usage = map[string]any{
+			"totalTokens": g.totalToken,
+		}
 		g.SessionLog.Stop(err)
 	}()
 
@@ -160,8 +169,9 @@ func (g *Session) Converse(debugWriter io.Writer, stream providers.ConverseStrea
 		}
 	}
 
-	go g.readGemini(flowCtx, stream, session)
-	go g.readStream(debugWriter, stream)
+	wg := &sync.WaitGroup{}
+	go g.readGemini(wg, flowCtx, stream, session)
+	go g.readStream(wg, debugWriter, stream)
 
 	for {
 		select {
@@ -199,17 +209,29 @@ func (g *Session) Converse(debugWriter io.Writer, stream providers.ConverseStrea
 				}
 			}
 		}
+
+		if g.exit {
+			return err
+		}
 	}
+
+	wg.Wait()
+
+	return nil
 }
 
 // readAudio continuously receives audio from the client stream and forwards it to the Gemini API.
 // It also checks for and sends any pending asynchronous responses from tool calls.
-func (g *Session) readStream(debugWriter io.Writer, stream providers.ConverseStream) {
+func (g *Session) readStream(wg *sync.WaitGroup, debugWriter io.Writer, stream providers.ConverseStream) {
 	var err error
 	var message *ai_bots.ConverseRequest
-	defer g.log.Debug("close readStream")
+	wg.Add(1)
 	defer func() {
-		g.closeChan <- err
+		g.log.Debug("close readStream")
+		wg.Done()
+		if !g.exit { // TODO
+			g.closeChan <- err
+		}
 	}()
 
 	for {
@@ -257,11 +279,15 @@ func (g *Session) readStream(debugWriter io.Writer, stream providers.ConverseStr
 
 // readGemini continuously receives messages from the Gemini API and processes them.
 // This includes handling model-generated content (audio, text), tool calls, and various status updates.
-func (g *Session) readGemini(flowCtx context.Context, stream providers.ConverseStream, session *genai.Session) {
+func (g *Session) readGemini(wg *sync.WaitGroup, flowCtx context.Context, stream providers.ConverseStream, session *genai.Session) {
 	var message *genai.LiveServerMessage
 	var err error
 
-	defer g.log.Debug("close readGemini")
+	wg.Add(1)
+	defer func() {
+		g.log.Debug("close readGemini")
+		wg.Done()
+	}()
 
 	var turnComplete chan struct{}
 	var partsTimeout chan struct{}
@@ -309,7 +335,10 @@ func (g *Session) readGemini(flowCtx context.Context, stream providers.ConverseS
 
 		// Optional. Usage metadata about model response(s).
 		if message.UsageMetadata != nil {
-			fmt.Println("UsageMetadata: ", message.UsageMetadata)
+			// Optional. Total token count for prompt, response candidates, and tool-use prompts(if
+			// present).
+			g.totalToken = int(message.UsageMetadata.TotalTokenCount)
+			g.log.Debug(fmt.Sprintf("totalToken: %d", g.totalToken))
 		}
 
 		// Optional. Update of the session resumption state.
@@ -484,17 +513,17 @@ func (g *Session) execFn(flowCtx context.Context, f *genai.FunctionCall) {
 		args, _ = structpb.NewStruct(f.Args)
 	}
 
-	r := &workflow.VoiceBotExecuteRequest{
+	r := &workflow.BotExecuteRequest{
 		DialogId: g.id,
-		Data: &workflow.VoiceBotExecuteRequest_Function_{
-			Function: &workflow.VoiceBotExecuteRequest_Function{
+		Data: &workflow.BotExecuteRequest_Function_{
+			Function: &workflow.BotExecuteRequest_Function{
 				Name: f.Name,
 				Args: args,
 			},
 		},
 	}
 
-	res, err := g.fm.Api().VoiceBotExecute(flowCtx, r)
+	res, err := g.fm.Api().BotExecute(flowCtx, r)
 	if err != nil {
 		g.log.Error(err.Error(), wlog.Err(err))
 		return
@@ -518,21 +547,25 @@ func (g *Session) execFn(flowCtx context.Context, f *genai.FunctionCall) {
 		Name:         f.Name,
 		Response:     res.Response.AsMap(),
 	}
+
+	if res.Exit {
+		g.SetStopping()
+	}
 }
 
 func (g *Session) timeoutFn(flowCtx context.Context, name string) {
 	g.log.Debug("call timeout function")
 
-	r := &workflow.VoiceBotExecuteRequest{
+	r := &workflow.BotExecuteRequest{
 		DialogId: g.id,
-		Data: &workflow.VoiceBotExecuteRequest_Timeout_{
-			Timeout: &workflow.VoiceBotExecuteRequest_Timeout{
+		Data: &workflow.BotExecuteRequest_Timeout_{
+			Timeout: &workflow.BotExecuteRequest_Timeout{
 				Event: name,
 			},
 		},
 	}
 
-	res, err := g.fm.Api().VoiceBotExecute(flowCtx, r)
+	res, err := g.fm.Api().BotExecute(flowCtx, r)
 	if err != nil {
 		g.log.Error(err.Error(), wlog.Err(err))
 		return
@@ -549,6 +582,10 @@ func (g *Session) timeoutFn(flowCtx context.Context, name string) {
 			AudioStreamEnd: false,
 			Text:           fmt.Sprintf("%v", v),
 		}
+	}
+
+	if res.Exit {
+		g.SetStopping()
 	}
 
 	return
