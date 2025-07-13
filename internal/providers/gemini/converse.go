@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"github.com/webitel/ai_bots/gen/ai_bots"
 	"github.com/webitel/ai_bots/gen/workflow"
-	"github.com/webitel/ai_bots/infra/flow"
-	"github.com/webitel/ai_bots/internal/model"
 	"github.com/webitel/ai_bots/internal/providers"
 	"github.com/webitel/wlog"
 	"google.golang.org/genai"
@@ -22,22 +20,6 @@ var (
 	// defaultGeminiModel = "gemini-2.5-flash-preview-native-audio-dialog"
 	defaultGeminiModel = "gemini-2.0-flash-live-001"
 )
-
-type Provider struct {
-	fm  *flow.Manager
-	log *wlog.Logger
-}
-
-func New(fm *flow.Manager, log *wlog.Logger) *Provider {
-	return &Provider{
-		fm:  fm,
-		log: log,
-	}
-}
-
-func (p *Provider) Name() string {
-	return Name
-}
 
 type Transcript struct {
 	val  string
@@ -63,42 +45,6 @@ func (t *Transcript) Live(v string) {
 	t.time = time.Now()
 }
 
-// Session manages a single voice conversation with the Gemini API.
-// It handles the entire lifecycle, from connection to termination,
-// including audio streaming, tool calls, and logging.
-type Session struct {
-	fm               *flow.Manager
-	log              *wlog.Logger
-	id               string
-	responseChan     chan any // Channel for asynchronous responses from tool calls.
-	cli              *Client
-	flowConnection   string
-	params           Params
-	SessionLog       model.SessionLog
-	inputTranscript  Transcript // Accumulates user's speech.
-	outputTranscript Transcript // Accumulates model's speech.
-	partsText        string
-	writeChan        chan genai.LiveRealtimeInput
-	closeChan        chan error
-}
-
-func (g *Session) Id() string {
-	return g.id
-}
-
-func (g *Session) Log() *model.SessionLog {
-	return &g.SessionLog
-}
-
-func (g *Session) Close() {
-	close(g.closeChan)
-	close(g.responseChan)
-	close(g.writeChan)
-}
-
-// Converse is the main entry point for handling a voice conversation.
-// It establishes a connection to the Gemini Live API, configures the session,
-// and starts the goroutines for reading and writing audio and API messages.
 func (g *Session) Converse(debugWriter io.Writer, stream providers.ConverseStream) error {
 	var session *genai.Session
 	var err error

@@ -38,9 +38,9 @@ func NewConverse(svc ConverseService, s *grpc.Server, l *wlog.Logger) *Converse 
 	return v
 }
 
-func (api *Converse) VoiceGemini(ctx context.Context, in *ai_bots.VoiceGeminiRequest) (*ai_bots.VoiceGeminiResponse, error) {
+func (api *Converse) Gemini(ctx context.Context, in *ai_bots.GeminiRequest) (*ai_bots.GeminiResponse, error) {
 	switch r := in.Input.(type) {
-	case *ai_bots.VoiceGeminiRequest_Initial_:
+	case *ai_bots.GeminiRequest_Initial_:
 		i := r.Initial
 		gp := gemini.Params{
 			TextBot: i.TextBot,
@@ -94,9 +94,9 @@ func (api *Converse) VoiceGemini(ctx context.Context, in *ai_bots.VoiceGeminiReq
 			api.log.Error(err.Error())
 			return nil, err
 		}
-		return &ai_bots.VoiceGeminiResponse{
-			Output: &ai_bots.VoiceGeminiResponse_Connected{
-				Connected: &ai_bots.VoiceGeminiResponse_InitialResult{
+		return &ai_bots.GeminiResponse{
+			Output: &ai_bots.GeminiResponse_Connected{
+				Connected: &ai_bots.GeminiResponse_InitialResult{
 					Connection: api.connection,
 					DialogId:   id,
 				},

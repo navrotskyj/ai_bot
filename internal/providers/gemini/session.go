@@ -1,0 +1,38 @@
+package gemini
+
+import (
+	"github.com/webitel/ai_bots/infra/flow"
+	"github.com/webitel/ai_bots/internal/model"
+	"github.com/webitel/wlog"
+	"google.golang.org/genai"
+)
+
+type Session struct {
+	fm               *flow.Manager
+	log              *wlog.Logger
+	id               string
+	responseChan     chan any // Channel for asynchronous responses from tool calls.
+	cli              *Client
+	flowConnection   string
+	params           Params
+	SessionLog       model.SessionLog
+	inputTranscript  Transcript // Accumulates user's speech.
+	outputTranscript Transcript // Accumulates model's speech.
+	partsText        string
+	writeChan        chan genai.LiveRealtimeInput
+	closeChan        chan error
+}
+
+func (g *Session) Id() string {
+	return g.id
+}
+
+func (g *Session) Log() *model.SessionLog {
+	return &g.SessionLog
+}
+
+func (g *Session) Close() {
+	close(g.closeChan)
+	close(g.responseChan)
+	close(g.writeChan)
+}

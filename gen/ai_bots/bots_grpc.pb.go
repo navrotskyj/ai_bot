@@ -19,15 +19,15 @@ import (
 const _ = grpc.SupportPackageIsVersion7
 
 const (
-	BotsService_VoiceGemini_FullMethodName = "/ai_bots.BotsService/VoiceGemini"
-	BotsService_STT_FullMethodName         = "/ai_bots.BotsService/STT"
+	BotsService_Gemini_FullMethodName = "/ai_bots.BotsService/Gemini"
+	BotsService_STT_FullMethodName    = "/ai_bots.BotsService/STT"
 )
 
 // BotsServiceClient is the client API for BotsService service.
 //
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type BotsServiceClient interface {
-	VoiceGemini(ctx context.Context, in *VoiceGeminiRequest, opts ...grpc.CallOption) (*VoiceGeminiResponse, error)
+	Gemini(ctx context.Context, in *GeminiRequest, opts ...grpc.CallOption) (*GeminiResponse, error)
 	STT(ctx context.Context, in *STTRequest, opts ...grpc.CallOption) (*STTResponse, error)
 }
 
@@ -39,9 +39,9 @@ func NewBotsServiceClient(cc grpc.ClientConnInterface) BotsServiceClient {
 	return &botsServiceClient{cc}
 }
 
-func (c *botsServiceClient) VoiceGemini(ctx context.Context, in *VoiceGeminiRequest, opts ...grpc.CallOption) (*VoiceGeminiResponse, error) {
-	out := new(VoiceGeminiResponse)
-	err := c.cc.Invoke(ctx, BotsService_VoiceGemini_FullMethodName, in, out, opts...)
+func (c *botsServiceClient) Gemini(ctx context.Context, in *GeminiRequest, opts ...grpc.CallOption) (*GeminiResponse, error) {
+	out := new(GeminiResponse)
+	err := c.cc.Invoke(ctx, BotsService_Gemini_FullMethodName, in, out, opts...)
 	if err != nil {
 		return nil, err
 	}
@@ -61,7 +61,7 @@ func (c *botsServiceClient) STT(ctx context.Context, in *STTRequest, opts ...grp
 // All implementations must embed UnimplementedBotsServiceServer
 // for forward compatibility
 type BotsServiceServer interface {
-	VoiceGemini(context.Context, *VoiceGeminiRequest) (*VoiceGeminiResponse, error)
+	Gemini(context.Context, *GeminiRequest) (*GeminiResponse, error)
 	STT(context.Context, *STTRequest) (*STTResponse, error)
 	mustEmbedUnimplementedBotsServiceServer()
 }
@@ -70,8 +70,8 @@ type BotsServiceServer interface {
 type UnimplementedBotsServiceServer struct {
 }
 
-func (UnimplementedBotsServiceServer) VoiceGemini(context.Context, *VoiceGeminiRequest) (*VoiceGeminiResponse, error) {
-	return nil, status.Errorf(codes.Unimplemented, "method VoiceGemini not implemented")
+func (UnimplementedBotsServiceServer) Gemini(context.Context, *GeminiRequest) (*GeminiResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method Gemini not implemented")
 }
 func (UnimplementedBotsServiceServer) STT(context.Context, *STTRequest) (*STTResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method STT not implemented")
@@ -89,20 +89,20 @@ func RegisterBotsServiceServer(s grpc.ServiceRegistrar, srv BotsServiceServer) {
 	s.RegisterService(&BotsService_ServiceDesc, srv)
 }
 
-func _BotsService_VoiceGemini_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
-	in := new(VoiceGeminiRequest)
+func _BotsService_Gemini_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(GeminiRequest)
 	if err := dec(in); err != nil {
 		return nil, err
 	}
 	if interceptor == nil {
-		return srv.(BotsServiceServer).VoiceGemini(ctx, in)
+		return srv.(BotsServiceServer).Gemini(ctx, in)
 	}
 	info := &grpc.UnaryServerInfo{
 		Server:     srv,
-		FullMethod: BotsService_VoiceGemini_FullMethodName,
+		FullMethod: BotsService_Gemini_FullMethodName,
 	}
 	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
-		return srv.(BotsServiceServer).VoiceGemini(ctx, req.(*VoiceGeminiRequest))
+		return srv.(BotsServiceServer).Gemini(ctx, req.(*GeminiRequest))
 	}
 	return interceptor(ctx, in, info, handler)
 }
@@ -133,8 +133,8 @@ var BotsService_ServiceDesc = grpc.ServiceDesc{
 	HandlerType: (*BotsServiceServer)(nil),
 	Methods: []grpc.MethodDesc{
 		{
-			MethodName: "VoiceGemini",
-			Handler:    _BotsService_VoiceGemini_Handler,
+			MethodName: "Gemini",
+			Handler:    _BotsService_Gemini_Handler,
 		},
 		{
 			MethodName: "STT",

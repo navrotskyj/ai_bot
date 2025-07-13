@@ -3,7 +3,7 @@ package ai_bots;
 option go_package = "github.com/webitel/protos/ai_bots;ai_bots";
 
 service BotsService {
-  rpc VoiceGemini(VoiceGeminiRequest) returns (VoiceGeminiResponse) {}
+  rpc Gemini(GeminiRequest) returns (GeminiResponse) {}
   rpc STT(STTRequest) returns (STTResponse) {}
 }
 
@@ -11,7 +11,6 @@ message STTRequest {
   int32 profile_id = 1;
   string call_id = 2;
 }
-
 
 message STTResponse {
   message InitialResult {
@@ -24,7 +23,7 @@ message STTResponse {
   }
 }
 
-message VoiceGeminiRequest {
+message GeminiRequest {
   message SystemInstruction {
     message Part {
       bool thought = 1;
@@ -68,7 +67,7 @@ message VoiceGeminiRequest {
   }
 }
 
-message VoiceGeminiResponse {
+message GeminiResponse {
   message InitialResult {
     string connection = 1;
     string dialog_id = 2;

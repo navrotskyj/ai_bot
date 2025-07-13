@@ -8,31 +8,14 @@ import (
 	openairt "github.com/WqyJh/go-openai-realtime"
 	"github.com/sashabaranov/go-openai"
 	"github.com/webitel/ai_bots/gen/ai_bots"
-	"github.com/webitel/ai_bots/infra/flow"
-	"github.com/webitel/ai_bots/internal/model"
 	"github.com/webitel/ai_bots/internal/providers"
 	"go.uber.org/zap/buffer"
+	"io"
 	"log"
 	"os"
 )
 
-const (
-	Name = "openai"
-)
-
-type VoiceSession struct {
-	SessionLog model.SessionLog
-}
-
-func (g *VoiceSession) Id() string {
-	return "todo"
-}
-
-func (g *VoiceSession) Log() *model.SessionLog {
-	return &g.SessionLog
-}
-
-func Voice(v providers.Provider, fm *flow.Manager, stream ai_bots.VoiceBot_ConverseServer, in any) error {
+func (g *Session) Converse(debugWriter io.Writer, stream providers.ConverseStream) error {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 
@@ -97,7 +80,7 @@ func Voice(v providers.Provider, fm *flow.Manager, stream ai_bots.VoiceBot_Conve
 				log.Fatal(err)
 			}
 
-			stream.Send(&ai_bots.AudioResponse{
+			stream.Send(&ai_bots.ConverseResponse{
 				AudioData: data,
 			})
 		case openairt.ServerEventTypeResponseAudioDone:
@@ -159,34 +142,38 @@ func Voice(v providers.Provider, fm *flow.Manager, stream ai_bots.VoiceBot_Conve
 	var buf buffer.Buffer
 
 	for {
-		voiceMessage, err := stream.Recv()
+		message, err := stream.Recv()
 		if err != nil {
 			return err
 		}
 
-		switch data := voiceMessage.Data.(type) {
-		case *ai_bots.AudioRequest_Audiodata:
-			_, e := buf.Write(data.Audiodata.AudioBytes)
-			if e != nil {
-				panic(e.Error())
-			}
-			if buf.Len() < 1024*10 {
-				continue
+		switch data := message.RequestType.(type) {
+		case *ai_bots.ConverseRequest_Input:
+			switch input := data.Input.Data.(type) {
+			case *ai_bots.Input_AudioData:
+				_, e := buf.Write(input.AudioData)
+				if e != nil {
+					panic(e.Error())
+				}
+				if buf.Len() < 1024*10 {
+					continue
+				}
+
+				base64Audio := base64.StdEncoding.EncodeToString(buf.Bytes())
+				buf.Reset()
+
+				conn.SendMessage(ctx, openairt.InputAudioBufferAppendEvent{
+					Audio: base64Audio,
+				})
+				fmt.Println("[audio] ", len(base64Audio))
+				//conn.SendMessage(ctx, openairt.InputAudioBufferCommitEvent{})
+				//conn.SendMessage(ctx, openairt.ResponseCreateEvent{
+				//	Response: openairt.ResponseCreateParams{
+				//		Modalities: []openairt.Modality{openairt.ModalityText, openairt.ModalityAudio},
+				//	},
+				//})
 			}
 
-			base64Audio := base64.StdEncoding.EncodeToString(buf.Bytes())
-			buf.Reset()
-
-			conn.SendMessage(ctx, openairt.InputAudioBufferAppendEvent{
-				Audio: base64Audio,
-			})
-			fmt.Println("[audio] ", len(base64Audio))
-			//conn.SendMessage(ctx, openairt.InputAudioBufferCommitEvent{})
-			//conn.SendMessage(ctx, openairt.ResponseCreateEvent{
-			//	Response: openairt.ResponseCreateParams{
-			//		Modalities: []openairt.Modality{openairt.ModalityText, openairt.ModalityAudio},
-			//	},
-			//})
 		}
 	}
 }

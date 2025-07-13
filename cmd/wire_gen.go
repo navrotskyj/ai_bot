@@ -13,6 +13,7 @@ import (
 	"github.com/webitel/ai_bots/internal/handler"
 	"github.com/webitel/ai_bots/internal/providers"
 	"github.com/webitel/ai_bots/internal/providers/gemini"
+	"github.com/webitel/ai_bots/internal/providers/openai"
 	"github.com/webitel/ai_bots/internal/service"
 	"github.com/webitel/ai_bots/internal/store"
 )
@@ -86,7 +87,8 @@ func initAppHandlers(contextContext context.Context, cmdResources *resources) (*
 	manager := cmdResources.flow
 	clientStore := store.NewClientStore(logger)
 	provider := gemini.New(manager, logger)
-	v := provideProviderList(provider)
+	openaiProvider := openai.New(manager, logger)
+	v := provideProviderList(provider, openaiProvider)
 	providerManager := providers.NewProviderManager(v)
 	sqlStore := cmdResources.store
 	dataEncrypter := cmdResources.dataEncrypter
@@ -113,8 +115,8 @@ var wireAppResourceSet = wire.NewSet(
 	log, grpcSrv, setupCluster, newFlow, setupSql, newDataEncrypter,
 )
 
-func provideProviderList(gemini2 *gemini.Provider) []providers.Provider {
-	return []providers.Provider{gemini2}
+func provideProviderList(gemini2 *gemini.Provider, openai2 *openai.Provider) []providers.Provider {
+	return []providers.Provider{gemini2, openai2}
 }
 
-var wireAppHandlersSet = wire.NewSet(store.NewProviderCredentialsStore, store.NewSessionLogStore, store.NewClientStore, store.NewEmbeddingStore, gemini.New, wire.Bind(new(providers.Provider), new(*gemini.Provider)), provideProviderList, providers.NewProviderManager, service.NewEmbedding, wire.Bind(new(service.EmbeddingStore), new(*store.EmbeddingStore)), service.NewSessionLog, wire.Bind(new(service.SessionLogStore), new(*store.SessionLogStore)), service.NewClient, wire.Bind(new(service.ProviderCredentialsStore), new(*store.ProviderCredentials)), wire.Bind(new(service.ClientStore), new(*store.ClientStore)), service.NewConverse, handler.NewEmbedding, wire.Bind(new(handler.EmbeddingService), new(*service.EmbeddingService)), handler.NewConverse, wire.Bind(new(handler.ConverseService), new(*service.ConverseService)))
+var wireAppHandlersSet = wire.NewSet(store.NewProviderCredentialsStore, store.NewSessionLogStore, store.NewClientStore, store.NewEmbeddingStore, gemini.New, openai.New, provideProviderList, providers.NewProviderManager, service.NewEmbedding, wire.Bind(new(service.EmbeddingStore), new(*store.EmbeddingStore)), service.NewSessionLog, wire.Bind(new(service.SessionLogStore), new(*store.SessionLogStore)), service.NewClient, wire.Bind(new(service.ProviderCredentialsStore), new(*store.ProviderCredentials)), wire.Bind(new(service.ClientStore), new(*store.ClientStore)), service.NewConverse, handler.NewEmbedding, wire.Bind(new(handler.EmbeddingService), new(*service.EmbeddingService)), handler.NewConverse, wire.Bind(new(handler.ConverseService), new(*service.ConverseService)))
