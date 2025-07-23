@@ -3,6 +3,7 @@ package gemini
 import (
 	"github.com/webitel/ai_bots/infra/flow"
 	"github.com/webitel/ai_bots/internal/model"
+	"github.com/webitel/ai_bots/internal/providers"
 	"github.com/webitel/wlog"
 	"google.golang.org/genai"
 )
@@ -16,8 +17,8 @@ type Session struct {
 	flowConnection   string
 	params           Params
 	SessionLog       model.SessionLog
-	inputTranscript  Transcript // Accumulates user's speech.
-	outputTranscript Transcript // Accumulates model's speech.
+	inputTranscript  providers.Transcript // Accumulates user's speech.
+	outputTranscript providers.Transcript // Accumulates model's speech.
 	partsText        string
 	writeChan        chan genai.LiveRealtimeInput
 	closeChan        chan error

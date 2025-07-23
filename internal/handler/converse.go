@@ -7,6 +7,7 @@ import (
 	"github.com/webitel/ai_bots/gen/ai_bots"
 	"github.com/webitel/ai_bots/infra/grpc"
 	"github.com/webitel/ai_bots/internal/providers/gemini"
+	"github.com/webitel/ai_bots/internal/providers/openai"
 	"github.com/webitel/wlog"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -97,6 +98,62 @@ func (api *Converse) Gemini(ctx context.Context, in *ai_bots.GeminiRequest) (*ai
 		return &ai_bots.GeminiResponse{
 			Output: &ai_bots.GeminiResponse_Connected{
 				Connected: &ai_bots.GeminiResponse_InitialResult{
+					Connection: api.connection,
+					DialogId:   id,
+				},
+			},
+		}, nil
+	default:
+		return nil, errors.Errorf("invalid input")
+	}
+}
+
+func (api *Converse) OpenAI(ctx context.Context, in *ai_bots.OpenAIRequest) (*ai_bots.OpenAIResponse, error) {
+	switch r := in.Input.(type) {
+	case *ai_bots.OpenAIRequest_Initial_:
+		i := r.Initial
+		gp := openai.Params{
+			Channel:                  i.Channel,
+			TextBot:                  i.TextBot,
+			CallId:                   i.CallId,
+			Model:                    i.Model,
+			Events:                   nil,
+			StartMessage:             i.StartMessage,
+			Instructions:             i.Instructions,
+			Voice:                    i.Voice,
+			InputAudioTranscription:  i.InputAudioTranscription,
+			Functions:                i.Functions,
+			TurnDetection:            i.TurnDetection,
+			ToolChoice:               i.ToolChoice,
+			TranscribeClient:         i.TranscribeClient,
+			TranscribeModel:          i.TranscribeModel,
+			Temperature:              i.Temperature,
+			MaxResponseOutputTokens:  i.MaxResponseOutputTokens,
+			InputAudioNoiseReduction: i.InputAudioNoiseReduction,
+		}
+
+		if len(i.Events) != 0 {
+			gp.Events = make([]openai.Event, 0, len(i.Events))
+			for _, event := range i.Events {
+				gp.Events = append(gp.Events, openai.Event{
+					Timeout: time.Second * time.Duration(event.Sec),
+					Name:    event.Name,
+				})
+			}
+		}
+
+		if err := gp.Valid(); err != nil {
+			return nil, status.Error(codes.InvalidArgument, err.Error())
+		}
+
+		id, err := api.svc.Prepare(ctx, i.CallId, i.FlowConnection, int(i.ProfileId), int(i.DomainId), gp)
+		if err != nil {
+			api.log.Error(err.Error())
+			return nil, err
+		}
+		return &ai_bots.OpenAIResponse{
+			Output: &ai_bots.OpenAIResponse_Connected{
+				Connected: &ai_bots.OpenAIResponse_InitialResult{
 					Connection: api.connection,
 					DialogId:   id,
 				},

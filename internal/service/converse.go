@@ -6,7 +6,6 @@ import (
 	"github.com/webitel/ai_bots/gen/ai_bots"
 	"github.com/webitel/ai_bots/infra/flow"
 	"github.com/webitel/ai_bots/internal/providers"
-	"github.com/webitel/ai_bots/internal/providers/gemini"
 	"github.com/webitel/wlog"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -59,16 +58,11 @@ func (v *ConverseService) Prepare(ctx context.Context, callId, flowConnection st
 		return "", err
 	}
 
-	// TODO: This check should be generalized to support multiple providers.
-	if cli.Name() != gemini.Name {
-		return "", status.Error(codes.InvalidArgument, "client is not gemini")
-	}
+	s := cli.NewSession(callId, flowConnection, params)
 
-	g := cli.NewSession(callId, flowConnection, params)
+	v.session.Add(s.Id(), s)
 
-	v.session.Add(g.Id(), g)
-
-	return g.Id(), nil
+	return s.Id(), nil
 }
 
 // DebugDir returns the directory path for storing debug files.

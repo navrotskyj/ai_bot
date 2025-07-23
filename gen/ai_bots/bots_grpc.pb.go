@@ -20,6 +20,7 @@ const _ = grpc.SupportPackageIsVersion7
 
 const (
 	BotsService_Gemini_FullMethodName = "/ai_bots.BotsService/Gemini"
+	BotsService_OpenAI_FullMethodName = "/ai_bots.BotsService/OpenAI"
 	BotsService_STT_FullMethodName    = "/ai_bots.BotsService/STT"
 )
 
@@ -28,6 +29,7 @@ const (
 // For semantics around ctx use and closing/ending streaming RPCs, please refer to https://pkg.go.dev/google.golang.org/grpc/?tab=doc#ClientConn.NewStream.
 type BotsServiceClient interface {
 	Gemini(ctx context.Context, in *GeminiRequest, opts ...grpc.CallOption) (*GeminiResponse, error)
+	OpenAI(ctx context.Context, in *OpenAIRequest, opts ...grpc.CallOption) (*OpenAIResponse, error)
 	STT(ctx context.Context, in *STTRequest, opts ...grpc.CallOption) (*STTResponse, error)
 }
 
@@ -48,6 +50,15 @@ func (c *botsServiceClient) Gemini(ctx context.Context, in *GeminiRequest, opts 
 	return out, nil
 }
 
+func (c *botsServiceClient) OpenAI(ctx context.Context, in *OpenAIRequest, opts ...grpc.CallOption) (*OpenAIResponse, error) {
+	out := new(OpenAIResponse)
+	err := c.cc.Invoke(ctx, BotsService_OpenAI_FullMethodName, in, out, opts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *botsServiceClient) STT(ctx context.Context, in *STTRequest, opts ...grpc.CallOption) (*STTResponse, error) {
 	out := new(STTResponse)
 	err := c.cc.Invoke(ctx, BotsService_STT_FullMethodName, in, out, opts...)
@@ -62,6 +73,7 @@ func (c *botsServiceClient) STT(ctx context.Context, in *STTRequest, opts ...grp
 // for forward compatibility
 type BotsServiceServer interface {
 	Gemini(context.Context, *GeminiRequest) (*GeminiResponse, error)
+	OpenAI(context.Context, *OpenAIRequest) (*OpenAIResponse, error)
 	STT(context.Context, *STTRequest) (*STTResponse, error)
 	mustEmbedUnimplementedBotsServiceServer()
 }
@@ -72,6 +84,9 @@ type UnimplementedBotsServiceServer struct {
 
 func (UnimplementedBotsServiceServer) Gemini(context.Context, *GeminiRequest) (*GeminiResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method Gemini not implemented")
+}
+func (UnimplementedBotsServiceServer) OpenAI(context.Context, *OpenAIRequest) (*OpenAIResponse, error) {
+	return nil, status.Errorf(codes.Unimplemented, "method OpenAI not implemented")
 }
 func (UnimplementedBotsServiceServer) STT(context.Context, *STTRequest) (*STTResponse, error) {
 	return nil, status.Errorf(codes.Unimplemented, "method STT not implemented")
@@ -107,6 +122,24 @@ func _BotsService_Gemini_Handler(srv interface{}, ctx context.Context, dec func(
 	return interceptor(ctx, in, info, handler)
 }
 
+func _BotsService_OpenAI_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(OpenAIRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(BotsServiceServer).OpenAI(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: BotsService_OpenAI_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(BotsServiceServer).OpenAI(ctx, req.(*OpenAIRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _BotsService_STT_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(STTRequest)
 	if err := dec(in); err != nil {
@@ -135,6 +168,10 @@ var BotsService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "Gemini",
 			Handler:    _BotsService_Gemini_Handler,
+		},
+		{
+			MethodName: "OpenAI",
+			Handler:    _BotsService_OpenAI_Handler,
 		},
 		{
 			MethodName: "STT",

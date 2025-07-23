@@ -2,24 +2,29 @@ package openai
 
 import (
 	"context"
+	openairt "github.com/WqyJh/go-openai-realtime"
 	"github.com/webitel/ai_bots/internal/model"
 	"github.com/webitel/ai_bots/internal/providers"
 	"github.com/webitel/wlog"
-	"google.golang.org/genai"
 	"time"
 )
 
 type Client struct {
 	config   model.ProviderCredentials
 	provider *Provider
-	*genai.Client
+	*openairt.Client
 }
 
 func (p *Provider) NewClient(ctx context.Context, config model.ProviderCredentials) (providers.Client, error) {
+	conf, err := ClientConfigFromJson(config.Credentials)
+	if err != nil {
+		return nil, err
+	}
 
 	cli := &Client{
 		provider: p,
 		config:   config,
+		Client:   openairt.NewClient(conf.ApiKey),
 	}
 	cli.config.Credentials = nil
 
@@ -45,15 +50,17 @@ func (c *Client) NewSession(callId, flowConnection string, pr any) providers.Ses
 	id := model.NewId()
 	log := p.log.With(wlog.String("id", id), wlog.String("model", params.Model))
 	g := &Session{
-		fm:             p.fm,
-		log:            log,
-		id:             id,
-		responseChan:   make(chan any, 10),
-		writeChan:      make(chan any, 100),
-		closeChan:      make(chan error),
-		cli:            c,
-		flowConnection: flowConnection,
-		params:         params,
+		fm:               p.fm,
+		log:              log,
+		id:               id,
+		responseChan:     make(chan any, 10),
+		writeChan:        make(chan any, 100),
+		closeChan:        make(chan error),
+		cli:              c,
+		flowConnection:   flowConnection,
+		params:           params,
+		inputTranscript:  providers.NewTranscript("user", log),
+		outputTranscript: providers.NewTranscript("model", log),
 		SessionLog: model.SessionLog{
 			CreatedAt:     time.Now(),
 			StartAt:       nil,

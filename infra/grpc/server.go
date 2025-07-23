@@ -1,11 +1,14 @@
 package grpc
 
 import (
+	"context"
+	"fmt"
 	"github.com/webitel/wlog"
 	"google.golang.org/grpc"
 	"net"
 	"os"
 	"strconv"
+	"time"
 )
 
 type Server struct {
@@ -20,7 +23,10 @@ type Server struct {
 // New provides a new gRPC server.
 func New(addr string, log *wlog.Logger) (*Server, error) {
 
-	s := grpc.NewServer(grpc.ChainUnaryInterceptor())
+	s := grpc.NewServer(
+		grpc.ChainUnaryInterceptor(),
+		grpc.UnaryInterceptor(unaryInterceptor(log)),
+	)
 
 	l, err := net.Listen("tcp", addr)
 	if err != nil {
@@ -106,4 +112,25 @@ func isPublicIP(IP net.IP) bool {
 		return false
 	}
 	return true
+}
+
+func unaryInterceptor(log *wlog.Logger) grpc.UnaryServerInterceptor {
+	return func(ctx context.Context,
+		req interface{},
+		info *grpc.UnaryServerInfo,
+		handler grpc.UnaryHandler) (interface{}, error) {
+
+		start := time.Now()
+		h, err := handler(ctx, req)
+
+		l := log.With(wlog.String("method", info.FullMethod))
+
+		if err != nil {
+			l.Error(err.Error(), wlog.Float64("duration_ms", float64(time.Since(start).Microseconds())/float64(1000)))
+		} else {
+			l.Debug(fmt.Sprintf("[OK] %s", info.FullMethod), wlog.Float64("duration_ms", float64(time.Since(start).Microseconds())/float64(1000)))
+		}
+
+		return h, err
+	}
 }

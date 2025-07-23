@@ -22,33 +22,11 @@ var (
 	defaultGeminiModel = "gemini-2.0-flash-live-001"
 )
 
-type Transcript struct {
-	val  string
-	name string
-	time time.Time
-	log  *wlog.Logger
-}
-
-func (t *Transcript) Reset() map[string]any {
-	log := map[string]any{
-		"time": t.time,
-		"text": t.val,
-		"name": t.name,
-	}
-	t.log.Debug(fmt.Sprintf("%s say: %s", t.name, t.val))
-	t.val = ""
-	t.time = time.Now()
-	return log
-}
-
-func (t *Transcript) Live(v string) {
-	t.val += v
-	t.time = time.Now()
-}
-
 func (g *Session) Converse(debugWriter io.Writer, stream providers.ConverseStream) error {
 	var session *genai.Session
 	var err error
+
+	wg := &sync.WaitGroup{}
 
 	g.log.Debug("starting gemini: " + g.params.String())
 
@@ -56,11 +34,13 @@ func (g *Session) Converse(debugWriter io.Writer, stream providers.ConverseStrea
 
 	g.SessionLog.Start()
 	defer func() {
+		g.exit = true
 		cancel()
 		if session != nil {
 			_ = session.Close()
 			g.log.Info("session closed")
 		}
+		wg.Wait()
 		g.Close()
 		// TODO
 
@@ -71,6 +51,7 @@ func (g *Session) Converse(debugWriter io.Writer, stream providers.ConverseStrea
 			"totalTokens": g.totalToken,
 		}
 		g.SessionLog.Stop(err)
+		g.log.Debug("converse closed")
 	}()
 
 	//var seed int32 = 37
@@ -169,9 +150,8 @@ func (g *Session) Converse(debugWriter io.Writer, stream providers.ConverseStrea
 		}
 	}
 
-	wg := &sync.WaitGroup{}
-	go g.readGemini(wg, flowCtx, stream, session)
-	go g.readStream(wg, debugWriter, stream)
+	go g.readGemini(flowCtx, wg, stream, session)
+	go g.readStream(flowCtx, wg, debugWriter, stream)
 
 	for {
 		select {
@@ -211,18 +191,17 @@ func (g *Session) Converse(debugWriter io.Writer, stream providers.ConverseStrea
 		}
 
 		if g.exit {
-			return err
+			g.log.Debug("handle exit")
+			break
 		}
 	}
 
-	wg.Wait()
-
-	return nil
+	return err
 }
 
 // readAudio continuously receives audio from the client stream and forwards it to the Gemini API.
 // It also checks for and sends any pending asynchronous responses from tool calls.
-func (g *Session) readStream(wg *sync.WaitGroup, debugWriter io.Writer, stream providers.ConverseStream) {
+func (g *Session) readStream(ctx context.Context, wg *sync.WaitGroup, debugWriter io.Writer, stream providers.ConverseStream) {
 	var err error
 	var message *ai_bots.ConverseRequest
 	wg.Add(1)
@@ -243,6 +222,13 @@ func (g *Session) readStream(wg *sync.WaitGroup, debugWriter io.Writer, stream p
 				err = nil
 			}
 			return
+		}
+
+		select {
+		case <-ctx.Done():
+			return
+		default:
+
 		}
 
 		switch data := message.RequestType.(type) {
@@ -279,7 +265,7 @@ func (g *Session) readStream(wg *sync.WaitGroup, debugWriter io.Writer, stream p
 
 // readGemini continuously receives messages from the Gemini API and processes them.
 // This includes handling model-generated content (audio, text), tool calls, and various status updates.
-func (g *Session) readGemini(wg *sync.WaitGroup, flowCtx context.Context, stream providers.ConverseStream, session *genai.Session) {
+func (g *Session) readGemini(flowCtx context.Context, wg *sync.WaitGroup, stream providers.ConverseStream, session *genai.Session) {
 	var message *genai.LiveServerMessage
 	var err error
 
@@ -417,8 +403,8 @@ func (g *Session) readGemini(wg *sync.WaitGroup, flowCtx context.Context, stream
 
 			if message.ServerContent.GenerationComplete {
 				fmt.Println("SERVER CONTENT STATUS: Model has finished generating all content for this turn.")
-				var first, second *Transcript
-				if g.inputTranscript.time.Before(g.outputTranscript.time) {
+				var first, second *providers.Transcript
+				if g.inputTranscript.Time.Before(g.outputTranscript.Time) {
 					first = &g.inputTranscript
 					second = &g.outputTranscript
 				} else {
@@ -426,10 +412,10 @@ func (g *Session) readGemini(wg *sync.WaitGroup, flowCtx context.Context, stream
 					second = &g.inputTranscript
 				}
 
-				if first.val != "" {
+				if first.Val != "" {
 					g.SessionLog.Transcripts.Push(first.Reset())
 				}
-				if second.val != "" {
+				if second.Val != "" {
 					g.SessionLog.Transcripts.Push(second.Reset())
 				}
 

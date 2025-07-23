@@ -4,6 +4,7 @@ option go_package = "github.com/webitel/protos/ai_bots;ai_bots";
 
 service BotsService {
   rpc Gemini(GeminiRequest) returns (GeminiResponse) {}
+  rpc OpenAI(OpenAIRequest) returns (OpenAIResponse) {}
   rpc STT(STTRequest) returns (STTResponse) {}
 }
 
@@ -18,6 +19,76 @@ message STTResponse {
     string dialog_id = 2;
     int64 input_rate = 3;
   }
+  oneof output {
+    InitialResult connected = 1;
+  }
+}
+
+message OpenAIRequest {
+  message SystemInstruction {
+    message Part {
+      bool thought = 1;
+      string text = 2;
+    }
+    string role = 1;
+    repeated Part parts = 2;
+  }
+  message Initial {
+    message InputAudioTranscription {
+      string model = 1;
+      string language = 2;
+      string prompt = 3;
+    }
+    message TurnDetection {
+      string type = 1;
+      float threshold = 2;
+      int32 prefix_padding_ms = 3;
+      int32 silence_duration_ms = 4;
+      bool create_response = 5;
+      string eagerness = 6;
+      bool interrupt_response = 7;
+    }
+    message TimeoutEvent {
+      string name = 1;
+      int32 sec = 2;
+    }
+
+    string flow_connection = 1;
+    int64 domain_id = 2;
+    int64 profile_id = 3;
+    bool text_bot = 4;
+    string channel = 5;
+    string call_id = 6;
+    repeated TimeoutEvent events = 7;
+    string start_message = 8;
+
+    string instructions = 9;
+    string voice = 10;
+    InputAudioTranscription input_audio_transcription = 11;
+    bytes functions = 12;
+    TurnDetection turn_detection = 13;
+    string tool_choice = 14;
+    string transcribe_client = 15;
+    string transcribe_model = 16;
+    float temperature = 17;
+    int32 max_response_output_tokens = 18;
+    string input_audio_noise_reduction = 19;
+    string model = 20;
+  }
+
+  oneof input {
+    Initial initial = 1;
+  }
+}
+
+message OpenAIResponse {
+  message InitialResult {
+    string connection = 1;
+    string dialog_id = 2;
+    int64 input_rate = 3;
+    int64 output_rate = 4;
+  }
+
   oneof output {
     InitialResult connected = 1;
   }

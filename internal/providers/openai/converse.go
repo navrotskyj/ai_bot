@@ -3,7 +3,6 @@ package openai
 import (
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	openairt "github.com/WqyJh/go-openai-realtime"
 	"github.com/sashabaranov/go-openai"
@@ -12,69 +11,52 @@ import (
 	"go.uber.org/zap/buffer"
 	"io"
 	"log"
-	"os"
 )
 
-func (g *Session) Converse(debugWriter io.Writer, stream providers.ConverseStream) error {
-	ctx, cancel := context.WithCancel(context.Background())
+func (s *Session) Converse(debugWriter io.Writer, stream providers.ConverseStream) error {
+	ctx, cancel := context.WithCancel(stream.Context())
 	defer cancel()
 
-	client := openairt.NewClient(os.Getenv("OPENAI_API_KEY"))
-	conn, err := client.Connect(ctx, openairt.WithModel(openairt.GPT4oRealtimePreview20241001))
+	conn, err := s.cli.Connect(ctx, openairt.WithModel(s.params.Model))
 	if err != nil {
-		log.Fatal(err)
+		s.log.Error(err.Error())
+		return err
 	}
-	defer conn.Close()
 
-	//sendAudio := false
+	s.SessionLog.Start()
+	defer func() {
+		cancel()
 
-	responseDeltaHandler := func(ctx context.Context, event openairt.ServerEvent) {
-		fmt.Println("responseDeltaHandler ", event.ServerEventType(), event)
-		switch event.ServerEventType() {
-		case openairt.ServerEventTypeConversationItemInputAudioTranscriptionFailed:
-			fmt.Println(event)
-
-		case openairt.ServerEventTypeResponseAudioTranscriptDelta:
-			// ignore
-		case openairt.ServerEventTypeResponseAudioTranscriptDone:
-			fmt.Printf("[response] %s\n", event.(openairt.ResponseAudioTranscriptDoneEvent).Transcript)
+		if err != nil && err.Error() == "rpc error: code = Canceled desc = context canceled" {
+			err = nil
 		}
-	}
+		s.SessionLog.Usage = map[string]any{
+			"totalTokens": s.totalToken,
+		}
+		s.SessionLog.Stop(err)
+	}()
+
+	defer conn.Close()
 
 	// Full response
 	responseHandler := func(ctx context.Context, event openairt.ServerEvent) {
-		fmt.Println("[response]")
-		switch event.ServerEventType() {
-		case openairt.ServerEventTypeConversationItemInputAudioTranscriptionCompleted:
-			question := event.(openairt.ConversationItemInputAudioTranscriptionCompletedEvent).Transcript
-			fmt.Printf("\n[question] %s\n", question)
-		case openairt.ServerEventTypeResponseDone:
-			fmt.Print("\n> ")
+		if event.ServerEventType() == openairt.ServerEventTypeResponseAudioTranscriptDelta {
+			return
 		}
-	}
-
-	// Log handler
-	logHandler := func(ctx context.Context, event openairt.ServerEvent) {
-		fmt.Printf("[%s]\n", event.ServerEventType())
-
-		switch event.ServerEventType() {
-		case openairt.ServerEventTypeError,
-			openairt.ServerEventTypeSessionUpdated:
-			data, err := json.Marshal(event)
-			if err != nil {
-				log.Fatal(err)
-			}
-			fmt.Printf("[%s] %s\n", event.ServerEventType(), string(data))
+		if event.ServerEventType() == openairt.ServerEventTypeResponseAudioDelta {
+			fmt.Println("responseHandler ", event.ServerEventType(), "<audio>")
+		} else {
+			fmt.Println("responseHandler ", event.ServerEventType(), event)
 		}
-	}
 
-	// Audio response
-	audioResponseHandler := func(ctx context.Context, event openairt.ServerEvent) {
-		fmt.Println("\n[audio response] ", event.ServerEventType())
 		switch event.ServerEventType() {
+		case openairt.ServerEventTypeResponseContentPartDone:
+			msg := event.(openairt.ResponseContentPartDoneEvent)
+			s.outputTranscript.Live(msg.Part.Transcript)
+			s.SessionLog.Transcripts.Push(s.outputTranscript.Reset())
+
 		case openairt.ServerEventTypeResponseAudioDelta:
 			msg := event.(openairt.ResponseAudioDeltaEvent)
-			log.Printf("audioResponseHandler: %v", msg.ResponseID)
 			data, err := base64.StdEncoding.DecodeString(msg.Delta)
 			if err != nil {
 				log.Fatal(err)
@@ -83,66 +65,113 @@ func (g *Session) Converse(debugWriter io.Writer, stream providers.ConverseStrea
 			stream.Send(&ai_bots.ConverseResponse{
 				AudioData: data,
 			})
-		case openairt.ServerEventTypeResponseAudioDone:
-			fmt.Println("ServerEventTypeResponseAudioDone")
+
+		case openairt.ServerEventTypeInputAudioBufferSpeechStarted:
+			stream.Send(&ai_bots.ConverseResponse{
+				StopTalk: true,
+			})
+			s.log.Debug("stop talk")
+		case openairt.ServerEventTypeConversationItemInputAudioTranscriptionCompleted:
+			text := event.(openairt.ConversationItemInputAudioTranscriptionCompletedEvent).Transcript
+			s.inputTranscript.Live(text)
+			s.SessionLog.Transcripts.Push(s.inputTranscript.Reset())
+
+		case openairt.ServerEventTypeRateLimitsUpdated:
+			msg := event.(openairt.RateLimitsUpdatedEvent)
+			for _, v := range msg.RateLimits {
+				fmt.Println(v)
+			}
+
+		case openairt.ServerEventTypeResponseDone:
+			msg := event.(openairt.ResponseDoneEvent)
+			if msg.Response.Usage != nil {
+				s.totalToken = msg.Response.Usage.TotalTokens
+				s.log.Debug(fmt.Sprintf("total tokens: %d", s.totalToken))
+			}
 		}
 	}
 
-	connHandler := openairt.NewConnHandler(ctx, conn, logHandler, responseHandler, responseDeltaHandler, audioResponseHandler)
+	// Log handler
+	logHandler := func(ctx context.Context, event openairt.ServerEvent) {
+		switch event.ServerEventType() {
+		case openairt.ServerEventTypeResponseAudioTranscriptDelta:
+			return
+		case openairt.ServerEventTypeError:
+			s.log.Error(event.(openairt.ErrorEvent).Error.Message)
+		default:
+			fmt.Printf("[receive] %s\n", event.ServerEventType())
+		}
+	}
+
+	connHandler := openairt.NewConnHandler(ctx, conn, responseHandler, logHandler)
 	connHandler.Start()
 
 	t := true
 	f := false
 
-	err = conn.SendMessage(ctx, openairt.SessionUpdateEvent{
-		Session: openairt.ClientSession{
-			Modalities: []openairt.Modality{
-				openairt.ModalityAudio, openairt.ModalityText,
-			},
-			Voice:             openairt.VoiceShimmer,
-			OutputAudioFormat: openairt.AudioFormatPcm16,
-			InputAudioTranscription: &openairt.InputAudioTranscription{
-				Model: openai.Whisper1,
-			},
-			Instructions: "You are a helpful assistant.",
-			TurnDetection: &openairt.ClientTurnDetection{
-				Type: openairt.ClientTurnDetectionTypeServerVad,
-				TurnDetectionParams: openairt.TurnDetectionParams{
-					Threshold:         0.5,
-					PrefixPaddingMs:   300,
-					SilenceDurationMs: 500,
-					CreateResponse:    &t,
-					InterruptResponse: &f,
-				},
-			},
-			ToolChoice: openairt.ToolChoiceAuto,
-			//MaxOutputTokens: 4000,
+	cs := openairt.ClientSession{
+		Modalities:        nil,
+		Instructions:      s.params.Instructions,
+		Voice:             openairt.VoiceShimmer,
+		InputAudioFormat:  openairt.AudioFormatPcm16,
+		OutputAudioFormat: openairt.AudioFormatPcm16,
+		InputAudioTranscription: &openairt.InputAudioTranscription{
+			Model:    openai.Whisper1,
+			Language: "uk",
 		},
+		TurnDetection: &openairt.ClientTurnDetection{
+			Type: openairt.ClientTurnDetectionTypeServerVad,
+			TurnDetectionParams: openairt.TurnDetectionParams{
+				Threshold:         0.5,
+				PrefixPaddingMs:   300,
+				SilenceDurationMs: 500,
+				CreateResponse:    &t,
+				InterruptResponse: &f,
+			},
+		},
+		Tools:                    nil,
+		ToolChoice:               openairt.ToolChoiceAuto,
+		Temperature:              &s.params.Temperature,
+		MaxOutputTokens:          0,
+		InputAudioNoiseReduction: nil,
+	}
+
+	if s.params.TextBot {
+		cs.Modalities = []openairt.Modality{openairt.ModalityText}
+	} else {
+		cs.Modalities = []openairt.Modality{openairt.ModalityAudio, openairt.ModalityText}
+	}
+
+	err = conn.SendMessage(ctx, openairt.SessionUpdateEvent{
+		Session: cs,
 	})
 	if err != nil {
 		log.Fatal(err)
 	}
 
-	err = conn.SendMessage(ctx, openairt.ConversationItemCreateEvent{
-		Item: openairt.MessageItem{
-			Role: openairt.MessageRoleUser,
-			Type: openairt.MessageItemTypeMessage,
-			Content: []openairt.MessageContentPart{
-				{
-					Type: openairt.MessageContentTypeInputText,
-					Text: "Hello, how are you?",
+	if s.params.StartMessage != "" {
+		err = conn.SendMessage(ctx, openairt.ConversationItemCreateEvent{
+			Item: openairt.MessageItem{
+				Role: openairt.MessageRoleUser,
+				Type: openairt.MessageItemTypeMessage,
+				Content: []openairt.MessageContentPart{
+					{
+						Type: openairt.MessageContentTypeInputText,
+						Text: s.params.StartMessage,
+					},
 				},
 			},
-		},
-	})
-	if err != nil {
-		log.Fatal(err)
+		})
+		if err != nil {
+			return err
+		}
 	}
 
 	var buf buffer.Buffer
+	var message *ai_bots.ConverseRequest
 
 	for {
-		message, err := stream.Recv()
+		message, err = stream.Recv()
 		if err != nil {
 			return err
 		}
@@ -155,7 +184,7 @@ func (g *Session) Converse(debugWriter io.Writer, stream providers.ConverseStrea
 				if e != nil {
 					panic(e.Error())
 				}
-				if buf.Len() < 1024*10 {
+				if buf.Len() < 1024*100 {
 					continue
 				}
 
@@ -165,7 +194,7 @@ func (g *Session) Converse(debugWriter io.Writer, stream providers.ConverseStrea
 				conn.SendMessage(ctx, openairt.InputAudioBufferAppendEvent{
 					Audio: base64Audio,
 				})
-				fmt.Println("[audio] ", len(base64Audio))
+				//fmt.Println("[audio] ", len(base64Audio))
 				//conn.SendMessage(ctx, openairt.InputAudioBufferCommitEvent{})
 				//conn.SendMessage(ctx, openairt.ResponseCreateEvent{
 				//	Response: openairt.ResponseCreateParams{
