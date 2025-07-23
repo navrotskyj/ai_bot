@@ -48,6 +48,7 @@ type Params struct {
 	Temperature              float32                                                `protobuf:"fixed32,17,opt,name=temperature,proto3" json:"temperature,omitempty"`
 	MaxResponseOutputTokens  int32                                                  `protobuf:"varint,18,opt,name=max_response_output_tokens,json=maxResponseOutputTokens,proto3" json:"max_response_output_tokens,omitempty"`
 	InputAudioNoiseReduction string
+	Language                 string
 }
 
 func (gp *Params) Valid() error {

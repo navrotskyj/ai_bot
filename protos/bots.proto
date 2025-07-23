@@ -74,6 +74,7 @@ message OpenAIRequest {
     int32 max_response_output_tokens = 18;
     string input_audio_noise_reduction = 19;
     string model = 20;
+    string language = 21;
   }
 
   oneof input {

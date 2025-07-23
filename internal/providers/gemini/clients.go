@@ -82,7 +82,7 @@ func (c *Client) NewSession(callId, flowConnection string, pr any) providers.Ses
 			DialogId:      id,
 			ProfileId:     c.Id(),
 			Transcripts:   nil,
-			Error:         nil,
+			ErrorLog:      nil,
 			FunctionCalls: nil,
 		},
 	}

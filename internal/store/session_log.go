@@ -34,7 +34,7 @@ returning id`, map[string]any{
 		"dialog_id":      log.DialogId,
 		"profile_id":     log.ProfileId,
 		"transcripts":    log.Transcripts.Json(),
-		"error":          log.Error.Json(),
+		"error":          log.ErrorLog.Json(),
 		"function_calls": log.FunctionCalls.Json(),
 		"function_resp":  log.FunctionResp.Json(),
 		"channel":        log.Channel,

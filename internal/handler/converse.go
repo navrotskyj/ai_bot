@@ -130,6 +130,7 @@ func (api *Converse) OpenAI(ctx context.Context, in *ai_bots.OpenAIRequest) (*ai
 			Temperature:              i.Temperature,
 			MaxResponseOutputTokens:  i.MaxResponseOutputTokens,
 			InputAudioNoiseReduction: i.InputAudioNoiseReduction,
+			Language:                 i.Language,
 		}
 
 		if len(i.Events) != 0 {

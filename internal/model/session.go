@@ -19,7 +19,7 @@ type SessionLog struct {
 	DialogId      string     `json:"dialog_id" db:"dialog_id"`
 	ProfileId     int        `json:"profile_id" db:"profile_id"`
 	Transcripts   Log        `json:"transcripts" db:"transcripts"`
-	Error         Log        `json:"error" db:"error"`
+	ErrorLog      Log        `json:"error" db:"error"`
 	FunctionCalls Log        `json:"function_calls" db:"function_calls"`
 	FunctionResp  Log        `json:"function_resp" db:"function_resp"`
 	Usage         LogItem    `json:"usage" db:"usage"`
@@ -34,10 +34,14 @@ func (l *SessionLog) Stop(err error) {
 	now := time.Now()
 	l.StopAt = &now
 	if err != nil {
-		l.Error = append(l.Error, map[string]interface{}{
-			"error": err.Error(),
-		})
+		l.Error(err)
 	}
+}
+
+func (l *SessionLog) Error(err error) {
+	l.ErrorLog = append(l.ErrorLog, map[string]interface{}{
+		"error": err.Error(),
+	})
 }
 
 func (l *Log) Json() *string {
