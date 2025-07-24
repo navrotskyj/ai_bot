@@ -44,9 +44,6 @@ message OpenAIRequest {
       float threshold = 2;
       int32 prefix_padding_ms = 3;
       int32 silence_duration_ms = 4;
-      bool create_response = 5;
-      string eagerness = 6;
-      bool interrupt_response = 7;
     }
     message TimeoutEvent {
       string name = 1;

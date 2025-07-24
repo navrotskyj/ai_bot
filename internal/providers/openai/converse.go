@@ -156,7 +156,6 @@ func (s *Session) Converse(debugWriter io.Writer, stream providers.ConverseStrea
 	connHandler.Start()
 
 	t := true
-	f := false
 
 	cs := openairt.ClientSession{
 		Modalities:        nil,
@@ -175,14 +174,31 @@ func (s *Session) Converse(debugWriter io.Writer, stream providers.ConverseStrea
 				PrefixPaddingMs:   300,
 				SilenceDurationMs: 500,
 				CreateResponse:    &t,
-				InterruptResponse: &f,
+				InterruptResponse: &t,
 			},
 		},
 		Tools:                    nil,
 		ToolChoice:               openairt.ToolChoiceAuto,
 		Temperature:              &s.params.Temperature,
-		MaxOutputTokens:          0,
 		InputAudioNoiseReduction: nil,
+	}
+
+	if s.params.MaxResponseOutputTokens > 0 {
+		cs.MaxOutputTokens = openairt.IntOrInf(s.params.MaxResponseOutputTokens)
+	}
+
+	if s.params.TurnDetection != nil {
+		if s.params.TurnDetection.Threshold > 0.0 {
+			cs.TurnDetection.Threshold = float64(s.params.TurnDetection.Threshold)
+		}
+
+		if s.params.TurnDetection.PrefixPaddingMs > 0 {
+			cs.TurnDetection.PrefixPaddingMs = int(s.params.TurnDetection.PrefixPaddingMs)
+		}
+
+		if s.params.TurnDetection.SilenceDurationMs > 0 {
+			cs.TurnDetection.SilenceDurationMs = int(s.params.TurnDetection.SilenceDurationMs)
+		}
 	}
 
 	if s.params.TextBot {
