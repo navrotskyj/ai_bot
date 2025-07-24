@@ -95,8 +95,16 @@ func (s *Session) Converse(debugWriter io.Writer, stream providers.ConverseStrea
 		switch event.ServerEventType() {
 		case openairt.ServerEventTypeResponseContentPartDone:
 			msg := event.(openairt.ResponseContentPartDoneEvent)
+
 			s.outputTranscript.Live(msg.Part.Transcript)
 			s.SessionLog.Transcripts.Push(s.outputTranscript.Reset())
+			if s.params.TranscribeVar != "" {
+				stream.Send(&ai_bots.ConverseResponse{
+					Variables: map[string]string{
+						s.params.TranscribeVar: s.SessionLog.Transcripts.Text(),
+					},
+				})
+			}
 
 		case openairt.ServerEventTypeResponseAudioDelta:
 			msg := event.(openairt.ResponseAudioDeltaEvent)
@@ -114,10 +122,19 @@ func (s *Session) Converse(debugWriter io.Writer, stream providers.ConverseStrea
 				StopTalk: true,
 			})
 			s.log.Debug("stop talk")
+
 		case openairt.ServerEventTypeConversationItemInputAudioTranscriptionCompleted:
 			text := event.(openairt.ConversationItemInputAudioTranscriptionCompletedEvent).Transcript
+
 			s.inputTranscript.Live(text)
 			s.SessionLog.Transcripts.Push(s.inputTranscript.Reset())
+			if s.params.TranscribeVar != "" {
+				stream.Send(&ai_bots.ConverseResponse{
+					Variables: map[string]string{
+						s.params.TranscribeVar: s.SessionLog.Transcripts.Text(),
+					},
+				})
+			}
 
 		case openairt.ServerEventTypeRateLimitsUpdated:
 			msg := event.(openairt.RateLimitsUpdatedEvent)
@@ -297,6 +314,11 @@ func (s *Session) Converse(debugWriter io.Writer, stream providers.ConverseStrea
 			}
 
 		}
+
+		if s.exit {
+			s.log.Debug("handle exit")
+			return err
+		}
 	}
 }
 
@@ -369,5 +391,5 @@ func (g *Session) execFn(flowCtx context.Context, f *openairt.ResponseFunctionCa
 }
 
 func (s *Session) SetStopping() {
-	fmt.Println("TODO")
+	s.exit = true
 }

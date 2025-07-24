@@ -51,6 +51,15 @@ func (l *Log) Json() *string {
 	return MarshalString(l)
 }
 
+func (l *Log) Text() string {
+	js := l.Json()
+	if js == nil {
+		return ""
+	}
+
+	return *js
+}
+
 func (l *LogItem) Json() *string {
 	if l == nil || *l == nil {
 		return nil

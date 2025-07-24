@@ -72,6 +72,8 @@ message OpenAIRequest {
     string input_audio_noise_reduction = 19;
     string model = 20;
     string language = 21;
+
+    string transcribe_var = 22;
   }
 
   oneof input {
@@ -129,6 +131,8 @@ message GeminiRequest {
     repeated TimeoutEvent events = 16;
     bool text_bot = 17;
     string channel = 18;
+
+    string transcribe_var = 19;
   }
 
   oneof input {

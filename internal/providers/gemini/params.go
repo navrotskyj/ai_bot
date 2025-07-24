@@ -39,13 +39,14 @@ type Params struct {
 	MediaResolution    string             `json:"mediaResolution"`
 	Temperature        float32            `json:"temperature"`
 	Language           string             `json:"language"`
-	TranscribeModel    string             `json:"transcribeModel"`
-	TranscribeClient   string             `json:"transcribeClient"`
-	Model              string             `json:"model"`
-	SessionResumption  *SessionResumption `json:"sessionResumption"`
-	StartMessage       string             `json:"startMessage"`
-	Events             []Event            `json:"events"`
-	Tools              json.RawMessage    `json:"tools"`
+	//TranscribeModel    string             `json:"transcribeModel"`
+	//TranscribeClient   string             `json:"transcribeClient"`
+	TranscribeVar     string
+	Model             string             `json:"model"`
+	SessionResumption *SessionResumption `json:"sessionResumption"`
+	StartMessage      string             `json:"startMessage"`
+	Events            []Event            `json:"events"`
+	Tools             json.RawMessage    `json:"tools"`
 }
 
 func (gp *Params) Valid() error {

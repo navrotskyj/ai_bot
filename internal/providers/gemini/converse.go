@@ -191,6 +191,9 @@ func (g *Session) Converse(debugWriter io.Writer, stream providers.ConverseStrea
 		}
 
 		if g.exit {
+			stream.Send(&ai_bots.ConverseResponse{
+				EndConversation: true,
+			})
 			g.log.Debug("handle exit")
 			break
 		}
@@ -370,6 +373,13 @@ func (g *Session) readGemini(flowCtx context.Context, wg *sync.WaitGroup, stream
 							})
 							g.outputTranscript.Live(g.partsText)
 							g.SessionLog.Transcripts.Push(g.outputTranscript.Reset())
+							if g.params.TranscribeVar != "" {
+								stream.Send(&ai_bots.ConverseResponse{
+									Variables: map[string]string{
+										g.params.TranscribeVar: g.SessionLog.Transcripts.Text(),
+									},
+								})
+							}
 
 							g.partsText = ""
 
@@ -417,6 +427,13 @@ func (g *Session) readGemini(flowCtx context.Context, wg *sync.WaitGroup, stream
 				}
 				if second.Val != "" {
 					g.SessionLog.Transcripts.Push(second.Reset())
+				}
+				if g.params.TranscribeVar != "" {
+					stream.Send(&ai_bots.ConverseResponse{
+						Variables: map[string]string{
+							g.params.TranscribeVar: g.SessionLog.Transcripts.Text(),
+						},
+					})
 				}
 
 				//if g.outputTranscript.val != "" {

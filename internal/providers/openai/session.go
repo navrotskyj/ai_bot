@@ -22,6 +22,7 @@ type Session struct {
 	writeChan        chan any
 	closeChan        chan error
 	totalToken       int
+	exit             bool
 }
 
 func (s *Session) Id() string {
