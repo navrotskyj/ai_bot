@@ -78,17 +78,17 @@ func (g *Session) Converse(debugWriter io.Writer, stream providers.ConverseStrea
 		SessionResumption:        nil,
 		InputAudioTranscription:  &genai.AudioTranscriptionConfig{},
 		OutputAudioTranscription: &genai.AudioTranscriptionConfig{},
-		RealtimeInputConfig: &genai.RealtimeInputConfig{
-			AutomaticActivityDetection: &genai.AutomaticActivityDetection{
-				Disabled: false,
-				//StartOfSpeechSensitivity: genai.StartSensitivityHigh,
-				//EndOfSpeechSensitivity:   genai.EndSensitivityHigh,
-				PrefixPaddingMs:   genai.Ptr[int32](300),
-				SilenceDurationMs: genai.Ptr[int32](500),
-			},
-			ActivityHandling: "",
-			//TurnCoverage:     genai.TurnCoverageTurnIncludesAllInput,
-		},
+		//RealtimeInputConfig: &genai.RealtimeInputConfig{
+		//	AutomaticActivityDetection: &genai.AutomaticActivityDetection{
+		//		Disabled: false,
+		//StartOfSpeechSensitivity: genai.StartSensitivityLow,
+		//EndOfSpeechSensitivity: genai.EndSensitivityLow,
+		//PrefixPaddingMs:        genai.Ptr[int32](300),
+		//SilenceDurationMs:      genai.Ptr[int32](500),
+		//},
+		//ActivityHandling: genai.ActivityHandlingStartOfActivityInterrupts,
+		//TurnCoverage:     genai.TurnCoverageTurnFinishesAfterResponse,
+		//},
 		ContextWindowCompression: nil,
 		//Proactivity: &genai.ProactivityConfig{
 		//	ProactiveAudio: genai.Ptr[bool](true),
@@ -257,7 +257,7 @@ func (g *Session) readStream(ctx context.Context, wg *sync.WaitGroup, debugWrite
 
 			case *ai_bots.Input_AudioData:
 				g.writeChan <- genai.LiveRealtimeInput{
-					Media: &genai.Blob{
+					Audio: &genai.Blob{
 						DisplayName: "",
 						Data:        input.AudioData,
 						MIMEType:    "audio/pcm;rate=16000", // "audio/pcm;rate=16000"
