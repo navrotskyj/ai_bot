@@ -76,9 +76,19 @@ func (g *Session) Converse(debugWriter io.Writer, stream providers.ConverseStrea
 			Parts: make([]*genai.Part, 0, len(g.params.SystemcInstruction.Parts)),
 			Role:  g.params.SystemcInstruction.Role,
 		},
-		Tools:                    nil,
-		SessionResumption:        nil,
-		RealtimeInputConfig:      nil,
+		Tools:             nil,
+		SessionResumption: nil,
+		//RealtimeInputConfig: &genai.RealtimeInputConfig{
+		//	AutomaticActivityDetection: &genai.AutomaticActivityDetection{
+		//		Disabled:                 false,
+		//		StartOfSpeechSensitivity: "",
+		//		EndOfSpeechSensitivity:   "",
+		//		PrefixPaddingMs:          genai.Ptr[int32](300),
+		//		SilenceDurationMs:        genai.Ptr[int32](800),
+		//	},
+		//	ActivityHandling: "",
+		//	TurnCoverage:     "",
+		//},
 		ContextWindowCompression: nil,
 		//Proactivity: &genai.ProactivityConfig{
 		//	ProactiveAudio: genai.Ptr[bool](true),
@@ -294,6 +304,7 @@ func (g *Session) readGemini(flowCtx context.Context, wg *sync.WaitGroup, stream
 		message, err = session.Receive()
 
 		if turnComplete != nil {
+			g.log.Debug("cancel timer")
 			close(turnComplete)
 			turnComplete = nil
 		}
@@ -412,7 +423,7 @@ func (g *Session) readGemini(flowCtx context.Context, wg *sync.WaitGroup, stream
 			}
 
 			if message.ServerContent.GenerationComplete {
-				fmt.Println("SERVER CONTENT STATUS: Model has finished generating all content for this turn.")
+				g.log.Debug("SERVER CONTENT STATUS: Model has finished generating all content for this turn.")
 				var first, second *providers.Transcript
 				if g.inputTranscript.Time.Before(g.outputTranscript.Time) {
 					first = &g.inputTranscript
@@ -452,13 +463,15 @@ func (g *Session) readGemini(flowCtx context.Context, wg *sync.WaitGroup, stream
 			if message.ServerContent.TurnComplete {
 				for _, e := range g.params.Events {
 					if e.Name == "turnComplete" {
+						g.log.Debug("start timer")
 						turnComplete = providers.Schedule(func() {
+							g.log.Debug("exec timer")
 							g.timeoutFn(flowCtx, e.Name)
 						}, e.Timeout)
 					}
 				}
 				// тут запуск таймера
-				fmt.Println("SERVER CONTENT STATUS: Model's turn is complete. Awaiting more client messages.")
+				g.log.Debug("SERVER CONTENT STATUS: Model's turn is complete. Awaiting more client messages.")
 				// Дія: Це означає, що модель завершила свою поточну "чергу" розмови.
 				// Вона більше не генеруватиме контент, доки не отримає новий вхід від клієнта.
 				// Це може бути встановлено разом з `GenerationComplete` або після `Interrupted`.
