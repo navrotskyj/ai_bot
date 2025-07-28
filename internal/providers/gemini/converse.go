@@ -56,16 +56,14 @@ func (g *Session) Converse(debugWriter io.Writer, stream providers.ConverseStrea
 
 	//var seed int32 = 37
 	request := &genai.LiveConnectConfig{
-		HTTPOptions:              nil,
-		ResponseModalities:       nil,
-		Temperature:              nil,
-		TopP:                     nil,
-		TopK:                     nil,
-		MaxOutputTokens:          0,
-		Seed:                     nil,
-		OutputAudioTranscription: &genai.AudioTranscriptionConfig{},
-		InputAudioTranscription:  &genai.AudioTranscriptionConfig{},
-		MediaResolution:          genai.MediaResolution(g.params.MediaResolution),
+		HTTPOptions:        nil,
+		ResponseModalities: nil,
+		Temperature:        nil,
+		TopP:               nil,
+		TopK:               nil,
+		MaxOutputTokens:    0,
+		MediaResolution:    genai.MediaResolution(g.params.MediaResolution),
+		Seed:               nil,
 		SpeechConfig: &genai.SpeechConfig{
 			VoiceConfig:             nil,
 			MultiSpeakerVoiceConfig: nil,
@@ -76,19 +74,21 @@ func (g *Session) Converse(debugWriter io.Writer, stream providers.ConverseStrea
 			Parts: make([]*genai.Part, 0, len(g.params.SystemcInstruction.Parts)),
 			Role:  g.params.SystemcInstruction.Role,
 		},
-		Tools:             nil,
-		SessionResumption: nil,
-		//RealtimeInputConfig: &genai.RealtimeInputConfig{
-		//	AutomaticActivityDetection: &genai.AutomaticActivityDetection{
-		//		Disabled:                 false,
-		//		StartOfSpeechSensitivity: "",
-		//		EndOfSpeechSensitivity:   "",
-		//		PrefixPaddingMs:          genai.Ptr[int32](300),
-		//		SilenceDurationMs:        genai.Ptr[int32](800),
-		//	},
-		//	ActivityHandling: "",
-		//	TurnCoverage:     "",
-		//},
+		Tools:                    nil,
+		SessionResumption:        nil,
+		InputAudioTranscription:  &genai.AudioTranscriptionConfig{},
+		OutputAudioTranscription: &genai.AudioTranscriptionConfig{},
+		RealtimeInputConfig: &genai.RealtimeInputConfig{
+			AutomaticActivityDetection: &genai.AutomaticActivityDetection{
+				Disabled: false,
+				//StartOfSpeechSensitivity: genai.StartSensitivityHigh,
+				//EndOfSpeechSensitivity:   genai.EndSensitivityHigh,
+				PrefixPaddingMs:   genai.Ptr[int32](300),
+				SilenceDurationMs: genai.Ptr[int32](500),
+			},
+			ActivityHandling: "",
+			//TurnCoverage:     genai.TurnCoverageTurnIncludesAllInput,
+		},
 		ContextWindowCompression: nil,
 		//Proactivity: &genai.ProactivityConfig{
 		//	ProactiveAudio: genai.Ptr[bool](true),
@@ -312,6 +312,7 @@ func (g *Session) readGemini(flowCtx context.Context, wg *sync.WaitGroup, stream
 		if err != nil {
 			if err != io.EOF && !strings.Contains(err.Error(), "use of closed network connection") {
 				g.log.Error("receive message error", wlog.Err(err))
+				g.SessionLog.Error(err)
 			}
 			break
 		}
