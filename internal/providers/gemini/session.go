@@ -6,6 +6,7 @@ import (
 	"github.com/webitel/ai_bots/internal/providers"
 	"github.com/webitel/wlog"
 	"google.golang.org/genai"
+	"sync/atomic"
 )
 
 type Session struct {
@@ -16,6 +17,7 @@ type Session struct {
 	cli              *Client
 	flowConnection   string
 	params           Params
+	speechConfig     *genai.SpeechConfig
 	SessionLog       model.SessionLog
 	inputTranscript  providers.Transcript // Accumulates user's speech.
 	outputTranscript providers.Transcript // Accumulates model's speech.
@@ -24,6 +26,7 @@ type Session struct {
 	closeChan        chan error
 	totalToken       int
 	exit             bool
+	isBotSpeaking    atomic.Bool
 }
 
 func (g *Session) Id() string {

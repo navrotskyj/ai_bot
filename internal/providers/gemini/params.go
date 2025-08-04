@@ -31,6 +31,13 @@ type Event struct {
 	Name    string        `json:"name"`
 }
 
+type VAD struct {
+	StartOfSpeechSensitivity string
+	EndOfSpeechSensitivity   string
+	PrefixPaddingMs          *int32
+	SilenceDurationMs        *int32
+}
+
 type Params struct {
 	Channel            string
 	TextBot            bool               `json:"textBot"`
@@ -47,6 +54,7 @@ type Params struct {
 	StartMessage      string             `json:"startMessage"`
 	Events            []Event            `json:"events"`
 	Tools             json.RawMessage    `json:"tools"`
+	VAD               *VAD               `json:"VAD"`
 }
 
 func (gp *Params) Valid() error {

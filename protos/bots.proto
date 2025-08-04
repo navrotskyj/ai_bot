@@ -95,6 +95,13 @@ message OpenAIResponse {
 }
 
 message GeminiRequest {
+  message VAD {
+    string start_of_speech_sensitivity = 1;
+    string end_of_speech_sensitivity = 2;
+    int32 prefix_padding_ms = 3;
+    int32 silence_duration_ms = 4;
+  }
+
   message SystemInstruction {
     message Part {
       bool thought = 1;
@@ -133,6 +140,7 @@ message GeminiRequest {
     string channel = 18;
 
     string transcribe_var = 19;
+    VAD vad = 20;
   }
 
   oneof input {

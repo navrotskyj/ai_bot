@@ -87,6 +87,19 @@ func (api *Converse) Gemini(ctx context.Context, in *ai_bots.GeminiRequest) (*ai
 			}
 		}
 
+		if i.Vad != nil {
+			gp.VAD = &gemini.VAD{
+				StartOfSpeechSensitivity: i.Vad.StartOfSpeechSensitivity,
+				EndOfSpeechSensitivity:   i.Vad.EndOfSpeechSensitivity,
+			}
+			if i.Vad.PrefixPaddingMs > 0 {
+				gp.VAD.PrefixPaddingMs = &i.Vad.PrefixPaddingMs
+			}
+			if i.Vad.SilenceDurationMs > 0 {
+				gp.VAD.SilenceDurationMs = &i.Vad.SilenceDurationMs
+			}
+		}
+
 		if err := gp.Valid(); err != nil {
 			return nil, status.Error(codes.InvalidArgument, err.Error())
 		}

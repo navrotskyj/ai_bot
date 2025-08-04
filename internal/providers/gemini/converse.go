@@ -80,12 +80,12 @@ func (g *Session) Converse(debugWriter io.Writer, stream providers.ConverseStrea
 		OutputAudioTranscription: &genai.AudioTranscriptionConfig{},
 		//RealtimeInputConfig: &genai.RealtimeInputConfig{
 		//	AutomaticActivityDetection: &genai.AutomaticActivityDetection{
-		//		Disabled: false,
-		//StartOfSpeechSensitivity: genai.StartSensitivityLow,
-		//EndOfSpeechSensitivity: genai.EndSensitivityLow,
-		//PrefixPaddingMs:        genai.Ptr[int32](300),
-		//SilenceDurationMs:      genai.Ptr[int32](500),
-		//},
+		//		Disabled:                 false,
+		//		StartOfSpeechSensitivity: genai.StartSensitivityLow,
+		//		EndOfSpeechSensitivity:   genai.EndSensitivityLow,
+		//		PrefixPaddingMs:          genai.Ptr[int32](300),
+		//		SilenceDurationMs:        genai.Ptr[int32](500),
+		//	},
 		//ActivityHandling: genai.ActivityHandlingStartOfActivityInterrupts,
 		//TurnCoverage:     genai.TurnCoverageTurnFinishesAfterResponse,
 		//},
@@ -93,6 +93,26 @@ func (g *Session) Converse(debugWriter io.Writer, stream providers.ConverseStrea
 		//Proactivity: &genai.ProactivityConfig{
 		//	ProactiveAudio: genai.Ptr[bool](true),
 		//},
+	}
+
+	if g.params.VAD != nil {
+		vad := &genai.AutomaticActivityDetection{
+			Disabled:                 false,
+			StartOfSpeechSensitivity: genai.StartSensitivity(g.params.VAD.StartOfSpeechSensitivity),
+			EndOfSpeechSensitivity:   genai.EndSensitivity(g.params.VAD.EndOfSpeechSensitivity),
+		}
+
+		if g.params.VAD.SilenceDurationMs != nil {
+			vad.SilenceDurationMs = g.params.VAD.SilenceDurationMs
+		}
+
+		if g.params.VAD.PrefixPaddingMs != nil {
+			vad.PrefixPaddingMs = g.params.VAD.PrefixPaddingMs
+		}
+
+		request.RealtimeInputConfig = &genai.RealtimeInputConfig{
+			AutomaticActivityDetection: vad,
+		}
 	}
 
 	if g.params.TextBot {
@@ -142,6 +162,8 @@ func (g *Session) Converse(debugWriter io.Writer, stream providers.ConverseStrea
 			)
 		}
 	}
+
+	g.speechConfig = request.SpeechConfig
 
 	session, err = g.cli.Live.Connect(stream.Context(), g.params.Model, request)
 	if err != nil {
@@ -247,6 +269,11 @@ func (g *Session) readStream(ctx context.Context, wg *sync.WaitGroup, debugWrite
 		switch data := message.RequestType.(type) {
 		case *ai_bots.ConverseRequest_Input:
 
+			if g.isBotSpeaking.Load() {
+				//g.log.Debug("Bot is speaking (TTS), ignoring client input.")
+				continue
+			}
+
 			switch input := data.Input.Data.(type) {
 			case *ai_bots.Input_TextData:
 				g.writeChan <- genai.LiveRealtimeInput{
@@ -319,7 +346,7 @@ func (g *Session) readGemini(flowCtx context.Context, wg *sync.WaitGroup, stream
 
 		if message.ToolCall != nil {
 			for _, f := range message.ToolCall.FunctionCalls {
-				go g.execFn(flowCtx, f)
+				go g.execFn(flowCtx, f, stream)
 				g.SessionLog.FunctionCalls.Push(map[string]any{
 					"calls": f,
 					"time":  time.Now(),
@@ -519,7 +546,7 @@ func (g *Session) readGemini(flowCtx context.Context, wg *sync.WaitGroup, stream
 	}
 }
 
-func (g *Session) execFn(flowCtx context.Context, f *genai.FunctionCall) {
+func (g *Session) execFn(flowCtx context.Context, f *genai.FunctionCall, stream providers.ConverseStream) {
 	g.log.Debug("call function",
 		wlog.String("function", f.Name),
 		wlog.Any("args", f.Args),
@@ -555,6 +582,24 @@ func (g *Session) execFn(flowCtx context.Context, f *genai.FunctionCall) {
 	scheduling := genai.FunctionResponseSchedulingUnspecified
 	if res.Scheduling != "" {
 		scheduling = genai.FunctionResponseScheduling(res.Scheduling)
+	}
+
+	if res.Tts != nil && len(res.Tts.Text) > 0 {
+		var audioData []byte
+		g.isBotSpeaking.Store(true)
+		defer g.isBotSpeaking.Store(false)
+
+		audioData, err = g.generateAudio(flowCtx, res.Tts)
+		if err != nil {
+			g.log.Error(err.Error(), wlog.Err(err))
+		} else {
+			if res.Tts.StopTalk {
+				stream.Send(&ai_bots.ConverseResponse{
+					StopTalk: true,
+				})
+			}
+			g.sendAudioData(audioData, stream)
+		}
 	}
 
 	g.responseChan <- &genai.FunctionResponse{
@@ -606,4 +651,50 @@ func (g *Session) timeoutFn(flowCtx context.Context, name string) {
 	}
 
 	return
+}
+
+func (g *Session) generateAudio(flowCtx context.Context, tts *workflow.BotExecuteResponse_TTS) ([]byte, error) {
+	res, err := g.cli.Models.GenerateContent(flowCtx, tts.Model, []*genai.Content{
+		{
+			Parts: []*genai.Part{
+				{
+					Text: tts.Text,
+				},
+			},
+			Role: "",
+		},
+	}, &genai.GenerateContentConfig{
+		ResponseModalities: []string{"AUDIO"},
+		MediaResolution:    "",
+		SpeechConfig:       g.speechConfig,
+	})
+
+	if err != nil {
+		return nil, err
+	}
+
+	if len(res.Candidates) > 0 && res.Candidates[0].Content != nil &&
+		len(res.Candidates[0].Content.Parts) > 0 && res.Candidates[0].Content.Parts[0].InlineData != nil {
+		return res.Candidates[0].Content.Parts[0].InlineData.Data, nil
+	}
+
+	return nil, nil
+}
+
+func (g *Session) sendAudioData(audioData []byte, stream providers.ConverseStream) {
+	dataLength := len(audioData)
+	const chunkSize = 3000
+	var end int
+	if dataLength > 0 {
+		for i := 0; i < dataLength; i += chunkSize {
+			end = i + chunkSize
+			if end > dataLength {
+				end = dataLength
+			}
+			if err := stream.Send(&ai_bots.ConverseResponse{AudioData: audioData[i:end]}); err != nil {
+				g.log.Error("failed to send TTS audio chunk", wlog.Err(err))
+				break
+			}
+		}
+	}
 }
