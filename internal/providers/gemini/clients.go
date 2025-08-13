@@ -23,7 +23,7 @@ func (p *Provider) NewClient(ctx context.Context, config model.ProviderCredentia
 		return nil, err
 	}
 
-	gm, err = genai.NewClient(ctx, conf)
+	gm, err = genai.NewClient(ctx, conf.ClientConfig)
 	if err != nil {
 		return nil, err
 	}

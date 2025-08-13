@@ -153,6 +153,7 @@ func (g *Session) Converse(debugWriter io.Writer, stream providers.ConverseStrea
 		_ = json.Unmarshal(g.params.Tools, &fd)
 		request.Tools = []*genai.Tool{
 			{
+				GoogleSearch:         &genai.GoogleSearch{},
 				FunctionDeclarations: fd,
 			},
 		}
@@ -327,6 +328,14 @@ func (g *Session) readGemini(flowCtx context.Context, wg *sync.WaitGroup, stream
 
 	defer cancelPartTimeout()
 
+	wrBuff := providers.NewChunkedBuffer(11520, func(bytes []byte) {
+		g.log.Debug(fmt.Sprintf("send audio: len(%d)", len(bytes)))
+		stream.Send(&ai_bots.ConverseResponse{
+			AudioData: bytes,
+			StopTalk:  false,
+		})
+	})
+
 	for {
 		message, err = session.Receive()
 
@@ -346,6 +355,11 @@ func (g *Session) readGemini(flowCtx context.Context, wg *sync.WaitGroup, stream
 
 		if message.ToolCall != nil {
 			for _, f := range message.ToolCall.FunctionCalls {
+				if g.exit {
+
+					// TODO panic
+					return
+				}
 				go g.execFn(flowCtx, f, stream)
 				g.SessionLog.FunctionCalls.Push(map[string]any{
 					"calls": f,
@@ -396,11 +410,14 @@ func (g *Session) readGemini(flowCtx context.Context, wg *sync.WaitGroup, stream
 					}
 
 					if part.InlineData != nil {
-						_ = stream.Send(&ai_bots.ConverseResponse{
-							AudioData: part.InlineData.Data,
-						})
+						//fmt.Println(len(part.InlineData.Data))
+						wrBuff.Write(part.InlineData.Data)
+
+						//_ = stream.Send(&ai_bots.ConverseResponse{
+						//	AudioData: part.InlineData.Data,
+						//})
 					}
-					if part.Text != "" {
+					if part.Text != "" && g.params.TextBot {
 						//fmt.Println("Text: ", part.Text)
 						g.partsText += part.Text
 						cancelPartTimeout()
@@ -452,6 +469,7 @@ func (g *Session) readGemini(flowCtx context.Context, wg *sync.WaitGroup, stream
 
 			if message.ServerContent.GenerationComplete {
 				g.log.Debug("SERVER CONTENT STATUS: Model has finished generating all content for this turn.")
+				wrBuff.Flush()
 				var first, second *providers.Transcript
 				if g.inputTranscript.Time.Before(g.outputTranscript.Time) {
 					first = &g.inputTranscript
@@ -521,6 +539,8 @@ func (g *Session) readGemini(flowCtx context.Context, wg *sync.WaitGroup, stream
 				//fmt.Printf("OutputTranscription: %+v\n", message.ServerContent.OutputTranscription)
 				// Це транскрипція аудіо, згенерованого моделлю (якщо ви отримуєте Native Audio Output).
 				// Це дозволяє перевірити, що модель "сказала" у випадку аудіо виходу.
+				js, _ := json.Marshal(message.ServerContent.OutputTranscription)
+				g.log.Debug("OutputTranscription: " + string(js))
 				g.outputTranscript.Live(message.ServerContent.OutputTranscription.Text)
 
 				//g.outputTranscript += message.ServerContent.OutputTranscription.Text
