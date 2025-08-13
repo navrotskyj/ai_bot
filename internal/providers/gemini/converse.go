@@ -151,12 +151,18 @@ func (g *Session) Converse(debugWriter io.Writer, stream providers.ConverseStrea
 	if lf > 0 {
 		var fd []*genai.FunctionDeclaration
 		_ = json.Unmarshal(g.params.Tools, &fd)
-		request.Tools = []*genai.Tool{
-			{
-				GoogleSearch:         &genai.GoogleSearch{},
-				FunctionDeclarations: fd,
-			},
+
+		t := &genai.Tool{
+			FunctionDeclarations: fd,
 		}
+
+		if g.cli.VertextAI() {
+			//t.GoogleSearchRetrieval = &genai.GoogleSearchRetrieval{}
+		} else {
+			t.GoogleSearch = &genai.GoogleSearch{}
+		}
+
+		request.Tools = []*genai.Tool{t}
 		for _, function := range request.Tools[0].FunctionDeclarations {
 			g.log.Debug("register function: "+function.Name, wlog.String("function", function.Name),
 				wlog.String("description", function.Description),
@@ -622,13 +628,21 @@ func (g *Session) execFn(flowCtx context.Context, f *genai.FunctionCall, stream 
 		}
 	}
 
-	g.responseChan <- &genai.FunctionResponse{
-		WillContinue: &res.WillContinue,
-		Scheduling:   scheduling,
-		ID:           f.ID,
-		Name:         f.Name,
-		Response:     res.Response.AsMap(),
+	e := &genai.FunctionResponse{
+		ID:       f.ID,
+		Name:     f.Name,
+		Response: res.Response.AsMap(),
 	}
+
+	if res.WillContinue {
+		e.WillContinue = genai.Ptr[bool](true)
+	}
+
+	if !g.cli.VertextAI() {
+		e.Scheduling = scheduling
+	}
+
+	g.responseChan <- e
 
 	if res.Exit {
 		g.SetStopping()

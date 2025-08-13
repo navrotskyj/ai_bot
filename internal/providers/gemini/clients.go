@@ -46,6 +46,10 @@ func (c *Client) Provider() providers.Provider {
 	return c.provider
 }
 
+func (c *Client) VertextAI() bool {
+	return c.Client.ClientConfig().Backend == genai.BackendVertexAI
+}
+
 func (c *Client) Name() string {
 	return c.provider.Name()
 }
